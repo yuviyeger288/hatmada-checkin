@@ -29,6 +29,11 @@ window.CONFIG = {
     // כמו שבוע 1: קובץ תוכן ולא PDF ולא קישור חיצוני. האפליקציה מציירת
     // את המצגת בעצמה, בגדלים של טלפון, ובלי לצאת ממנה.
     // נבנה מהשקפים ב-program/week-2-deck/ עם build_deck2.py.
-    deck2:  "deck-week2.json"
+    deck2:  "deck-week2.json",
+
+    // שבוע 3 — הכלל השני, שיהיה אטרקטיבי. המצגת נבנתה מהתמלול של
+    // הסרטון עצמו, ב-build_deck3.py, ולכן היא אומרת בדיוק מה שנאמר בו.
+    video3: "https://youtu.be/atBhs0iHpUU",
+    deck3:  "deck-week3.json"
   }
 };

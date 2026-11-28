@@ -16,7 +16,8 @@
 
   var el = function (id) { return document.getElementById(id); };
   var screens = ["welcome", "gate", "login", "admin", "home", "days", "q1", "q2", "q3",
-                 "tasks", "tools", "board", "loop", "stack", "env", "deck", "loading"];
+                 "tasks", "tools", "board", "loop", "stack", "env", "bundle",
+                 "deck", "loading"];
 
   var STEP = { q1: 1, q2: 2, q3: 3 };
   var STEPS_TOTAL = 3;
@@ -624,14 +625,16 @@
   var LESSONS = [
     { name: "שיעור 1", video: "video1", deck: "deck1", tasks: ["loop"] },
     { name: "שיחה 2",  video: null,     deck: null,    tasks: ["board"] },
-    { name: "שיעור 2", video: "video2", deck: "deck2", tasks: ["stack", "env"] }
+    { name: "שיעור 2", video: "video2", deck: "deck2", tasks: ["stack", "env"] },
+    { name: "שיעור 3", video: "video3", deck: "deck3", tasks: ["bundle"] }
   ];
 
   function cardFor(key) {
     if (key === "loop")  return loopCard();
     if (key === "board") return boardCard();
     if (key === "stack") return stackCard();
-    return envCard();
+    if (key === "env")   return envCard();
+    return bundleCard();
   }
 
   function lessonLinks(lesson) {
@@ -668,7 +671,7 @@
   function renderTasks() {
     taskFrom = "tasks";
     setBackLabels();
-    var any = ["loop", "board", "stack", "env"].some(taskOpen);
+    var any = ["loop", "board", "stack", "env", "bundle"].some(taskOpen);
     el("tasks-title").textContent = any ? "המסלול שלך" : "השיעור הראשון ייפתח בקרוב";
 
     var list = el("task-list");
@@ -700,7 +703,7 @@
   function renderTools() {
     taskFrom = "tools";
     setBackLabels();
-    var open = ["loop", "board", "stack", "env"].filter(taskOpen);
+    var open = ["loop", "board", "stack", "env", "bundle"].filter(taskOpen);
     el("tools-title").textContent = open.length ? "מה שבנית" : "כאן יישב מה שתבנה";
 
     var list = el("tools-list");
@@ -763,6 +766,30 @@
     return taskCard({ open: true, title: "עיצוב הסביבה", tag: "לא התחיל",
                       note: "לבנות גירויים שמושכים להרגל, ולהוריד אחד שמושך ממנו.",
                       onOpen: openEnv });
+  }
+
+  function bundleCard() {
+    if (!taskOpen("bundle")) {
+      return taskCard({ open: false, title: "שזירת פיתויים", tag: "נעול",
+                        note: "תיפתח בהמשך." });
+    }
+    var a = answers.bundle || { data: {}, done: false };
+    var woven = String(a.data.weave || "").trim();
+    var n = bundleRowCount(a.data);
+
+    if (a.done) {
+      return taskCard({ open: true, title: "שזירת פיתויים", tag: "הושלם", tagClass: "ok",
+                        note: woven ? "שזור בתוך האימון." : n + " מוצמדים אחרי.",
+                        onOpen: openBundle });
+    }
+    if (woven || n) {
+      return taskCard({ open: true, title: "שזירת פיתויים", tag: "באמצע", tagClass: "mid",
+                        note: woven ? "יש לך שזירה." : n + " מוכנים.",
+                        onOpen: openBundle });
+    }
+    return taskCard({ open: true, title: "שזירת פיתויים", tag: "לא התחיל",
+                      note: "מה שאתה צריך לעשות, מחובר למה שאתה רוצה לעשות.",
+                      onOpen: openBundle });
   }
 
   // ‏withFrom נמחקה כשהשיעורים קיבלו כותרת משלהם: המקור של התרגיל
@@ -1064,7 +1091,7 @@
   });
 
   el("board-done").addEventListener("click", function () {
-    if (board.phase === "done") { renderTasks(); show("tasks"); return; }
+    if (board.phase === "done") { backToList(); return; }
     board.phase = "done";
     saveBoard();
     renderBoard();
@@ -1257,6 +1284,7 @@
   el("deck-back").addEventListener("click", function () {
     // מצגת שנפתחה מרמת השיעור חוזרת לשיעורים, לא לתוך התרגיל.
     if (deckReturn === "tasks") { renderTasks(); show("tasks"); return; }
+    if (deckReturn === "bundle") { show("bundle"); renderBundle(); return; }
     if (deckReturn === "stack") { show("stack"); renderStack(); return; }
     if (deckReturn === "env") { show("env"); renderEnv(); return; }
     show("loop");
@@ -1350,7 +1378,7 @@
 
   el("loop-done").addEventListener("click", function () {
     var a = loopData();
-    if (a.done) { renderTasks(); show("tasks"); return; }
+    if (a.done) { backToList(); return; }
     saveLoop(true);
     renderLoop();
   });
@@ -1481,12 +1509,179 @@
 
   el("stack-done").addEventListener("click", function () {
     var a = stackData();
-    if (a.done) { renderTasks(); show("tasks"); return; }
+    if (a.done) { backToList(); return; }
     saveStack(true);
     renderStack();
   });
 
   el("stack-back").addEventListener("click", function () {
+    backToList();
+  });
+
+  /* ================= משימה 5 · שזירת פיתויים =================
+     שתי דרגות, כמו בסרטון. השזירה בתוך האימון היא הגרסה החזקה —
+     ברן דיווש כדי שהסדרה תמשיך לרוץ, ולא כדי לקבל אותה אחר כך —
+     ולכן די בה לבדה כדי לסיים. ההצמדה אחרי היא מה שעושים כשאי אפשר.
+
+     זה גם למה השדה של השזירה ראשון ולא אחרון: מי שקורא מלמעלה
+     נתקל קודם במה שעובד יותר טוב. */
+
+  var bundleIntro = false;
+  var bundleTimer = null;
+
+  function bundleData() {
+    if (!answers.bundle) answers.bundle = { data: {}, done: false };
+    if (!answers.bundle.data) answers.bundle.data = {};
+    var d = answers.bundle.data;
+    if (typeof d.weave !== "string") d.weave = "";
+    if (!Array.isArray(d.rows) || !d.rows.length) {
+      d.rows = [{ need: "", want: "" }];
+    }
+    return answers.bundle;
+  }
+
+  function bundleRowCount(d) {
+    return (((d && d.rows) || [])).filter(function (r) {
+      return String(r.need || "").trim() && String(r.want || "").trim();
+    }).length;
+  }
+
+  function bundleReady(d) {
+    return !!String((d && d.weave) || "").trim() || bundleRowCount(d) > 0;
+  }
+
+  function readBundleRows() {
+    return Array.prototype.slice
+      .call(document.querySelectorAll("#bundle-rows .bundle-row"))
+      .map(function (row) {
+        return {
+          need: row.querySelector(".b-need").value.trim(),
+          want: row.querySelector(".b-want").value.trim()
+        };
+      });
+  }
+
+  function saveBundle(done) {
+    var a = bundleData();
+    a.data.weave = el("bundle-weave").value.trim();
+    a.data.rows = readBundleRows();
+    if (typeof done === "boolean") a.done = done;
+    lsSet(mine(KEY_ANSWERS), JSON.stringify(answers));
+    if (bundleTimer) clearTimeout(bundleTimer);
+    bundleTimer = setTimeout(function () {
+      rpc("app_save_answer", {
+        p_code: state.code, p_task: "bundle", p_data: a.data, p_done: a.done
+      })
+        .then(function () { el("bundle-offline").hidden = true; })
+        .catch(function () { el("bundle-offline").hidden = false; });
+    }, 600);
+  }
+
+  function bundleRow(r, i) {
+    var wrap = document.createElement("div");
+    wrap.className = "q bundle-row";
+
+    var head = document.createElement("p");
+    head.className = "q-head";
+    head.innerHTML = "<b>תרגול " + (i + 1) + "</b>";
+    wrap.appendChild(head);
+
+    [["b-need", "אחרי ש...", "הפעולה שאני צריך לעשות"],
+     ["b-want", "אני...", "הפעולה שאני רוצה לעשות"]].forEach(function (f) {
+      var lab = document.createElement("p");
+      lab.className = "q-head";
+      lab.textContent = f[1];
+      var ta = document.createElement("textarea");
+      ta.className = "field area " + f[0];
+      ta.rows = 2;
+      ta.placeholder = f[2];
+      ta.value = (f[0] === "b-need" ? r.need : r.want) || "";
+      ta.addEventListener("input", function () { saveBundle(); renderBundleNote(); });
+      wrap.appendChild(lab);
+      wrap.appendChild(ta);
+    });
+    return wrap;
+  }
+
+  function renderBundleNote() {
+    var a = bundleData();
+    var live = { weave: el("bundle-weave").value, rows: readBundleRows() };
+    var woven = !!String(live.weave || "").trim();
+    var n = bundleRowCount(live);
+
+    el("bundle-note").textContent = a.done
+      ? "נשלח למלווה."
+      : woven ? "יש לך שזירה. זה מספיק."
+      : n ? n + " מוצמדים אחרי."
+      : "שזירה אחת, או הצמדה אחת, ואפשר לסיים.";
+
+    var btn = el("bundle-done");
+    btn.textContent = a.done ? "חזרה " + backLabel() : "סיימתי";
+    btn.disabled = !a.done && !woven && !n;
+  }
+
+  function renderBundle() {
+    setDeck3Links();
+    el("bundle-intro").hidden = !bundleIntro;
+    el("bundle-form").hidden = bundleIntro;
+    if (bundleIntro) return;
+    var a = bundleData();
+    el("bundle-weave").value = a.data.weave || "";
+    var host = el("bundle-rows");
+    host.innerHTML = "";
+    a.data.rows.forEach(function (r, i) { host.appendChild(bundleRow(r, i)); });
+    renderBundleNote();
+  }
+
+  function openBundle() {
+    var a = bundleData();
+    bundleIntro = !bundleReady(a.data);
+    show("bundle");
+    renderBundle();
+  }
+
+  function setDeck3Links() {
+    var L = (window.CONFIG && window.CONFIG.LINKS) || {};
+    [["lnk-video3", L.video3, true], ["lnk-deck3", L.deck3, false]].forEach(function (pair) {
+      Array.prototype.slice.call(document.querySelectorAll("." + pair[0])).forEach(function (a) {
+        if (pair[1]) { a.href = pair[1]; a.hidden = false; }
+        else { a.removeAttribute("href"); a.hidden = true; }
+        if (pair[2]) a.setAttribute("target", "_blank");
+        else a.onclick = function () {
+          openDeck(pair[1], "שבוע 3 · שיהיה אטרקטיבי", "bundle");
+        };
+      });
+    });
+  }
+
+  el("bundle-weave").addEventListener("input", function () {
+    saveBundle();
+    renderBundleNote();
+  });
+
+  el("bundle-start").addEventListener("click", function () {
+    bundleIntro = false;
+    renderBundle();
+    var first = el("bundle-weave");
+    if (first) first.focus();
+  });
+
+  el("bundle-add").addEventListener("click", function () {
+    var a = bundleData();
+    a.data.weave = el("bundle-weave").value.trim();
+    a.data.rows = readBundleRows();
+    a.data.rows.push({ need: "", want: "" });
+    renderBundle();
+  });
+
+  el("bundle-done").addEventListener("click", function () {
+    var a = bundleData();
+    if (a.done) { backToList(); return; }
+    saveBundle(true);
+    renderBundle();
+  });
+
+  el("bundle-back").addEventListener("click", function () {
     backToList();
   });
 
@@ -1631,7 +1826,7 @@
 
   el("env-done").addEventListener("click", function () {
     var a = envData();
-    if (a.done) { renderTasks(); show("tasks"); return; }
+    if (a.done) { backToList(); return; }
     saveEnv(true);
     renderEnv();
   });
@@ -1930,9 +2125,10 @@
      הדרך אליו, כי התוצר הוא מה שמדברים עליו בשיחה. */
 
   var A_TASK_NAME = {
-    loop:  "לולאת ההרגל",
-    stack: "צימוד הרגלים",
-    env:   "עיצוב הסביבה"
+    loop:   "לולאת ההרגל",
+    stack:  "צימוד הרגלים",
+    env:    "עיצוב הסביבה",
+    bundle: "שזירת פיתויים"
   };
 
   var A_LOOP_Q = [
@@ -2026,6 +2222,26 @@
     return box;
   }
 
+  /* השזירה ראשונה ולא ההצמדה: היא הגרסה שהסרטון מבקש, ואם היא שם
+     ההצמדה היא כבר גיבוי ולא התשובה. */
+  function aBundleBlock(row) {
+    var box = node("div", "a-row");
+    box.appendChild(aTaskHead(A_TASK_NAME.bundle, row && row.done));
+    var d = (row && row.data) || {};
+    var woven = String(d.weave || "").trim();
+    var rows = (d.rows || []).filter(function (r) {
+      return String(r.need || "").trim() || String(r.want || "").trim();
+    });
+    if (!woven && !rows.length) return aUntouched(box);
+
+    if (woven) box.appendChild(aSaid("שזר לתוך האימון", woven));
+    rows.forEach(function (r) {
+      box.appendChild(node("p", "a-said",
+        "אחרי ש" + (r.need || "—") + ", אני " + (r.want || "—")));
+    });
+    return box;
+  }
+
   function aTasks(box, answers, board) {
     box.innerHTML = "";
     var by = {};
@@ -2033,6 +2249,7 @@
     box.appendChild(aLoopBlock(by.loop));
     box.appendChild(aStackBlock(by.stack));
     box.appendChild(aEnvBlock(by.env));
+    box.appendChild(aBundleBlock(by.bundle));
     box.appendChild(aBoardBlock(board));
   }
 
