@@ -770,7 +770,7 @@
 
   function bundleCard() {
     if (!taskOpen("bundle")) {
-      return taskCard({ open: false, title: "שזירת פיתויים", tag: "נעול",
+      return taskCard({ open: false, title: "סרטון 3: חשק — שיהיה אטרקטיבי", tag: "נעול",
                         note: "תיפתח בהמשך." });
     }
     var a = answers.bundle || { data: {}, done: false };
@@ -778,16 +778,16 @@
     var n = bundleRowCount(a.data);
 
     if (a.done) {
-      return taskCard({ open: true, title: "שזירת פיתויים", tag: "הושלם", tagClass: "ok",
+      return taskCard({ open: true, title: "סרטון 3: חשק — שיהיה אטרקטיבי", tag: "הושלם", tagClass: "ok",
                         note: woven ? "שזור בתוך האימון." : n + " מוצמדים אחרי.",
                         onOpen: openBundle });
     }
     if (woven || n) {
-      return taskCard({ open: true, title: "שזירת פיתויים", tag: "באמצע", tagClass: "mid",
+      return taskCard({ open: true, title: "סרטון 3: חשק — שיהיה אטרקטיבי", tag: "באמצע", tagClass: "mid",
                         note: woven ? "יש לך שזירה." : n + " מוכנים.",
                         onOpen: openBundle });
     }
-    return taskCard({ open: true, title: "שזירת פיתויים", tag: "לא התחיל",
+    return taskCard({ open: true, title: "סרטון 3: חשק — שיהיה אטרקטיבי", tag: "לא התחיל",
                       note: "מה שאתה צריך לעשות, מחובר למה שאתה רוצה לעשות.",
                       onOpen: openBundle });
   }
@@ -1518,7 +1518,7 @@
     backToList();
   });
 
-  /* ================= משימה 5 · שזירת פיתויים =================
+  /* ================= משימה 5 · סרטון 3: חשק — שיהיה אטרקטיבי =================
      שתי דרגות, כמו בסרטון. השזירה בתוך האימון היא הגרסה החזקה —
      ברן דיווש כדי שהסדרה תמשיך לרוץ, ולא כדי לקבל אותה אחר כך —
      ולכן די בה לבדה כדי לסיים. ההצמדה אחרי היא מה שעושים כשאי אפשר.
@@ -2128,7 +2128,7 @@
     loop:   "לולאת ההרגל",
     stack:  "צימוד הרגלים",
     env:    "עיצוב הסביבה",
-    bundle: "שזירת פיתויים"
+    bundle: "סרטון 3: חשק — שיהיה אטרקטיבי"
   };
 
   var A_LOOP_Q = [
