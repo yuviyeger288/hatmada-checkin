@@ -34,6 +34,10 @@ window.CONFIG = {
     // שבוע 3 — הכלל השני, שיהיה אטרקטיבי. המצגת נבנתה מהתמלול של
     // הסרטון עצמו, ב-build_deck3.py, ולכן היא אומרת בדיוק מה שנאמר בו.
     video3: "https://youtu.be/atBhs0iHpUU",
-    deck3:  "deck-week3.json"
+    deck3:  "deck-week3.json",
+
+    // שבוע 4 — הכלל השלישי, שיהיה קל. המצגת נבנתה מהתמלול, ב-build_deck4.py.
+    video4: "https://youtu.be/LhtIRb42jP8",
+    deck4:  "deck-week4.json"
   }
 };

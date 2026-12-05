@@ -16,7 +16,7 @@
 
   var el = function (id) { return document.getElementById(id); };
   var screens = ["welcome", "gate", "login", "admin", "home", "days", "q1", "q2", "q3",
-                 "tasks", "tools", "board", "loop", "stack", "env", "bundle",
+                 "tasks", "tools", "board", "loop", "stack", "env", "bundle", "twomin",
                  "deck", "loading"];
 
   var STEP = { q1: 1, q2: 2, q3: 3 };
@@ -626,15 +626,17 @@
     { name: "שיעור 1", video: "video1", deck: "deck1", tasks: ["loop"] },
     { name: "שיחה 2",  video: null,     deck: null,    tasks: ["board"] },
     { name: "שיעור 2", video: "video2", deck: "deck2", tasks: ["stack", "env"] },
-    { name: "שיעור 3", video: "video3", deck: "deck3", tasks: ["bundle"] }
+    { name: "שיעור 3", video: "video3", deck: "deck3", tasks: ["bundle"] },
+    { name: "שיעור 4", video: "video4", deck: "deck4", tasks: ["twomin"] }
   ];
 
   function cardFor(key) {
     if (key === "loop")  return loopCard();
     if (key === "board") return boardCard();
     if (key === "stack") return stackCard();
-    if (key === "env")   return envCard();
-    return bundleCard();
+    if (key === "env")    return envCard();
+    if (key === "bundle") return bundleCard();
+    return twominCard();
   }
 
   function lessonLinks(lesson) {
@@ -671,7 +673,7 @@
   function renderTasks() {
     taskFrom = "tasks";
     setBackLabels();
-    var any = ["loop", "board", "stack", "env", "bundle"].some(taskOpen);
+    var any = ["loop", "board", "stack", "env", "bundle", "twomin"].some(taskOpen);
     el("tasks-title").textContent = any ? "המסלול שלך" : "השיעור הראשון ייפתח בקרוב";
 
     var list = el("task-list");
@@ -703,7 +705,7 @@
   function renderTools() {
     taskFrom = "tools";
     setBackLabels();
-    var open = ["loop", "board", "stack", "env", "bundle"].filter(taskOpen);
+    var open = ["loop", "board", "stack", "env", "bundle", "twomin"].filter(taskOpen);
     el("tools-title").textContent = open.length ? "מה שבנית" : "כאן יישב מה שתבנה";
 
     var list = el("tools-list");
@@ -766,6 +768,29 @@
     return taskCard({ open: true, title: "עיצוב הסביבה", tag: "לא התחיל",
                       note: "לבנות גירויים שמושכים להרגל, ולהוריד אחד שמושך ממנו.",
                       onOpen: openEnv });
+  }
+
+  function twominCard() {
+    if (!taskOpen("twomin")) {
+      return taskCard({ open: false, title: "סרטון 4: שיהיה קל", tag: "נעול",
+                        note: "תיפתח בהמשך." });
+    }
+    var a = answers.twomin || { data: {}, done: false };
+    var open = String(a.data.startHabit || "").trim();
+    var n = twominVersionCount(a.data);
+
+    if (a.done) {
+      return taskCard({ open: true, title: "סרטון 4: שיהיה קל", tag: "הושלם", tagClass: "ok",
+                        note: open + (n ? " · " + n + " גרסאות" : ""),
+                        onOpen: openTwomin });
+    }
+    if (open) {
+      return taskCard({ open: true, title: "סרטון 4: שיהיה קל", tag: "באמצע", tagClass: "mid",
+                        note: "יש הרגל פתיחה. אפשר לסיים.", onOpen: openTwomin });
+    }
+    return taskCard({ open: true, title: "סרטון 4: שיהיה קל", tag: "לא התחיל",
+                      note: "הפעולה שמתחילה את האימון, ואז הגרסאות מהקל לקשה.",
+                      onOpen: openTwomin });
   }
 
   function bundleCard() {
@@ -1284,6 +1309,7 @@
   el("deck-back").addEventListener("click", function () {
     // מצגת שנפתחה מרמת השיעור חוזרת לשיעורים, לא לתוך התרגיל.
     if (deckReturn === "tasks") { renderTasks(); show("tasks"); return; }
+    if (deckReturn === "twomin") { show("twomin"); renderTwomin(); return; }
     if (deckReturn === "bundle") { show("bundle"); renderBundle(); return; }
     if (deckReturn === "stack") { show("stack"); renderStack(); return; }
     if (deckReturn === "env") { show("env"); renderEnv(); return; }
@@ -1682,6 +1708,159 @@
   });
 
   el("bundle-back").addEventListener("click", function () {
+    backToList();
+  });
+
+  /* ================= משימה 6 · סרטון 4: שיהיה קל =================
+     שני חלקים, כמו בסרטון: הרגל הפתיחה, ואז הגרסאות מהקל לקשה.
+     הפתיחה היא מה שמסיים את המשימה, והגרסאות הן תוכנית להמשך —
+     כי הסרטון אומר במפורש שמטמיעים את הפתיחה לפני שמשפרים.
+
+     התוכנית ביקשה "גרסת שתי הדקות והתיק מוכן בערב לפני", אבל הכלי
+     של התיק לא נכנס לסרטון שהוקלט. יובל, 5-12: "תתאים את המשימה
+     לסרטון", ואז: "יש שם כלל ה-2 דקות ומשימה של גרסאות מהקל לקשה
+     והרגלי פתיחה". */
+
+  var twominIntro = false;
+  var twominTimer = null;
+
+  function twominData() {
+    if (!answers.twomin) answers.twomin = { data: {}, done: false };
+    if (!answers.twomin.data) answers.twomin.data = {};
+    var d = answers.twomin.data;
+    if (typeof d.startHabit !== "string") d.startHabit = "";
+    if (!Array.isArray(d.versions) || !d.versions.length) {
+      d.versions = [{ t: "" }, { t: "" }];
+    }
+    return answers.twomin;
+  }
+
+  function twominVersionCount(d) {
+    return (((d && d.versions) || [])).filter(function (v) {
+      return String(v.t || "").trim();
+    }).length;
+  }
+
+  function readTwominVersions() {
+    return Array.prototype.slice
+      .call(document.querySelectorAll("#twomin-rows .twomin-row textarea"))
+      .map(function (ta) { return { t: ta.value.trim() }; });
+  }
+
+  function saveTwomin(done) {
+    var a = twominData();
+    a.data.startHabit = el("twomin-start-habit").value.trim();
+    a.data.versions = readTwominVersions();
+    if (typeof done === "boolean") a.done = done;
+    lsSet(mine(KEY_ANSWERS), JSON.stringify(answers));
+    if (twominTimer) clearTimeout(twominTimer);
+    twominTimer = setTimeout(function () {
+      rpc("app_save_answer", {
+        p_code: state.code, p_task: "twomin", p_data: a.data, p_done: a.done
+      })
+        .then(function () { el("twomin-offline").hidden = true; })
+        .catch(function () { el("twomin-offline").hidden = false; });
+    }, 600);
+  }
+
+  function twominRow(v, i) {
+    var wrap = document.createElement("div");
+    wrap.className = "q twomin-row";
+
+    var head = document.createElement("p");
+    head.className = "q-head";
+    head.innerHTML = "<b>גרסה " + (i + 1) + "</b>";
+    wrap.appendChild(head);
+
+    var ta = document.createElement("textarea");
+    ta.className = "field area";
+    ta.rows = 2;
+    ta.placeholder = i === 0
+      ? "מעט יותר מהפתיחה"
+      : "מכילה את הגרסה שלפניה, ועוד קצת";
+    ta.value = v.t || "";
+    ta.addEventListener("input", function () { saveTwomin(); renderTwominNote(); });
+    wrap.appendChild(ta);
+    return wrap;
+  }
+
+  function renderTwominNote() {
+    var a = twominData();
+    var open = !!String(el("twomin-start-habit").value || "").trim();
+    var n = twominVersionCount({ versions: readTwominVersions() });
+
+    el("twomin-note").textContent = a.done
+      ? "נשלח למלווה."
+      : !open ? "הרגל פתיחה אחד, ואפשר לסיים."
+      : n ? n + " גרסאות אחריו."
+      : "יש פתיחה. הגרסאות הן לשבועות הבאים, ואפשר לסיים גם בלעדיהן.";
+
+    var btn = el("twomin-done");
+    btn.textContent = a.done ? "חזרה " + backLabel() : "סיימתי";
+    btn.disabled = !a.done && !open;
+  }
+
+  function renderTwomin() {
+    setDeck4Links();
+    el("twomin-intro").hidden = !twominIntro;
+    el("twomin-form").hidden = twominIntro;
+    if (twominIntro) return;
+    var a = twominData();
+    el("twomin-start-habit").value = a.data.startHabit || "";
+    var host = el("twomin-rows");
+    host.innerHTML = "";
+    a.data.versions.forEach(function (v, i) { host.appendChild(twominRow(v, i)); });
+    renderTwominNote();
+  }
+
+  function openTwomin() {
+    var a = twominData();
+    twominIntro = !String(a.data.startHabit || "").trim();
+    show("twomin");
+    renderTwomin();
+  }
+
+  function setDeck4Links() {
+    var L = (window.CONFIG && window.CONFIG.LINKS) || {};
+    [["lnk-video4", L.video4, true], ["lnk-deck4", L.deck4, false]].forEach(function (pair) {
+      Array.prototype.slice.call(document.querySelectorAll("." + pair[0])).forEach(function (a) {
+        if (pair[1]) { a.href = pair[1]; a.hidden = false; }
+        else { a.removeAttribute("href"); a.hidden = true; }
+        if (pair[2]) a.setAttribute("target", "_blank");
+        else a.onclick = function () {
+          openDeck(pair[1], "שבוע 4 · שיהיה קל", "twomin");
+        };
+      });
+    });
+  }
+
+  el("twomin-start-habit").addEventListener("input", function () {
+    saveTwomin();
+    renderTwominNote();
+  });
+
+  el("twomin-start").addEventListener("click", function () {
+    twominIntro = false;
+    renderTwomin();
+    el("twomin-start-habit").focus();
+  });
+
+  el("twomin-add").addEventListener("click", function () {
+    var a = twominData();
+    a.data.startHabit = el("twomin-start-habit").value.trim();
+    a.data.versions = readTwominVersions();
+    a.data.versions.push({ t: "" });
+    renderTwomin();
+  });
+
+  el("twomin-done").addEventListener("click", function () {
+    var a = twominData();
+    if (a.done) { backToList(); return; }
+    saveTwomin(true);
+    renderTwomin();
+  });
+
+  el("twomin-back").addEventListener("click", function () {
     backToList();
   });
 
@@ -2128,7 +2307,8 @@
     loop:   "לולאת ההרגל",
     stack:  "צימוד הרגלים",
     env:    "עיצוב הסביבה",
-    bundle: "סרטון 3: חשק — שיהיה אטרקטיבי"
+    bundle: "סרטון 3: חשק — שיהיה אטרקטיבי",
+    twomin: "סרטון 4: שיהיה קל"
   };
 
   var A_LOOP_Q = [
@@ -2242,6 +2422,21 @@
     return box;
   }
 
+  function aTwominBlock(row) {
+    var box = node("div", "a-row");
+    box.appendChild(aTaskHead(A_TASK_NAME.twomin, row && row.done));
+    var d = (row && row.data) || {};
+    var open = String(d.startHabit || "").trim();
+    var vs = (d.versions || []).filter(function (v) { return String(v.t || "").trim(); });
+    if (!open && !vs.length) return aUntouched(box);
+
+    if (open) box.appendChild(aSaid("הרגל הפתיחה", open));
+    vs.forEach(function (v, i) {
+      box.appendChild(aSaid("גרסה " + (i + 1), v.t));
+    });
+    return box;
+  }
+
   function aTasks(box, answers, board) {
     box.innerHTML = "";
     var by = {};
@@ -2250,6 +2445,7 @@
     box.appendChild(aStackBlock(by.stack));
     box.appendChild(aEnvBlock(by.env));
     box.appendChild(aBundleBlock(by.bundle));
+    box.appendChild(aTwominBlock(by.twomin));
     box.appendChild(aBoardBlock(board));
   }
 
