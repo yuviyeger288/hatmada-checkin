@@ -159,11 +159,22 @@
       <button id="report-btn" class="btn">לדווח על היום</button>
       <button id="days-btn" class="btn ghost" type="button">לדווח על יום אחר</button>
 
-      <!-- התזכורת היומית. ההסבר נקרא לפני הלחיצה, כי באייפון סירוב אחד
+      <!-- ההתראות. ההסבר נקרא לפני הלחיצה, כי באייפון סירוב אחד
            הוא סופי. כל ההיגיון ב-push.js, ושלושת האלה נחשפים משם. -->
-      <p id="push-why" class="sub center" hidden>רוצה שהטלפון יזכיר לך לבד? תזכורת אחת בערב, ורק אם עוד לא דיווחת.</p>
-      <button id="push-btn" class="btn ghost" type="button" hidden>להפעיל תזכורת יומית</button>
+      <p id="push-why" class="sub center" hidden>רוצה שהטלפון יזכיר לך לבד? אתה קובע את השעות ואת מה שיופיע.</p>
+      <button id="push-btn" class="btn ghost" type="button" hidden>להפעיל התראות</button>
       <p id="push-msg" class="msg center" hidden></p>
+
+      <!-- התזכורות. הרשימה כאן ולא בטאב רביעי: שלושה טאבים זה מה
+           שהסרגל מחזיק. לחיצה על שורה פותחת את מסך העריכה, והמתג
+           שבצד מכבה ומדליק בלי לפתוח אותו. -->
+      <div class="rem-block">
+        <p class="rule">התזכורות שלי</p>
+        <p id="rem-off" class="sub center" hidden></p>
+        <div id="rem-list" class="rem-list"></div>
+        <p id="rem-empty" class="sub center" hidden>עוד אין תזכורות. לכל אחת שעה, אילו ימים, ומה להזכיר.</p>
+        <button id="rem-add" class="lnk" type="button">+ להוסיף תזכורת</button>
+      </div>
 
       <!-- יציאה. שקטה בכוונה: לקוח לא אמור להזדקק לה, והיא קיימת
            בעיקר בשביל מי שנכנס לראות מה הלקוח רואה ולא רוצה להישאר רשום בתורו. -->
@@ -507,6 +518,50 @@
          נאלצה למסור אותו לצופה של המכשיר. שם נגמרה האפליקציה, ומשם לא
          הייתה דרך חזרה. זה היה הבאג, ולא כפתור החזרה.
          סרגל החזרה דביק, כך שהוא על המסך גם באמצע הגלילה. -->
+    <!-- עריכת תזכורת אחת. נפתח מהרשימה שב"היום", וחוזר לשם.
+         אין כאן "כל יום" כאפשרות נפרדת: אף יום שלא נבחר הוא כל יום,
+         בדיוק כמו שהמערך הריק במסד אומר. פחות כפתורים, ואין שני
+         מצבים שיכולים לסתור. -->
+    <section id="rem" class="screen top" hidden>
+      <button id="rem-back" class="back" type="button">← לדרך שלך</button>
+
+      <p class="eyebrow" id="rem-eyebrow">תזכורת חדשה</p>
+      <h1 class="title">מתי, ומה להזכיר</h1>
+      <p id="rem-coach" class="sub center" hidden>את התזכורת הזאת רשם המלווה. אפשר לשנות אותה, לכבות או למחוק.</p>
+
+      <div class="q">
+        <p class="q-head"><b>באיזו שעה</b></p>
+        <input id="rem-time" class="field" type="time" value="21:00">
+      </div>
+
+      <div class="q">
+        <p class="q-head"><b>אילו ימים</b></p>
+        <div id="rem-days" class="marks rem-days"></div>
+        <p id="rem-days-note" class="sub">אם לא תבחר יום, התזכורת תגיע כל יום.</p>
+      </div>
+
+      <div class="q">
+        <p class="q-head"><b>מה להזכיר</b></p>
+        <input id="rem-what" class="field" type="text" maxlength="60" placeholder="מעקב אימונים">
+      </div>
+
+      <div class="q">
+        <p class="q-head"><b>למה</b> · רשות</p>
+        <input id="rem-why" class="field" type="text" maxlength="120" placeholder="בזכות זה אשן טוב יותר">
+        <p class="sub">זאת השורה שתופיע מתחת לתזכורת. יתרון שמודגש עובד טוב יותר מתזכורת יבשה.</p>
+      </div>
+
+      <div class="q">
+        <div class="choices">
+          <button id="rem-skip" class="choice" type="button" aria-pressed="false">לא לשלוח אם כבר דיווחתי היום</button>
+        </div>
+      </div>
+
+      <p id="rem-note" class="sub center"></p>
+      <button id="rem-save" class="btn">לשמור</button>
+      <button id="rem-del" class="linkout" type="button" hidden>למחוק את התזכורת</button>
+    </section>
+
     <section id="deck" class="screen top" hidden>
       <div class="deck-bar">
         <button id="deck-back" class="back" type="button">← חזרה למשימה</button>

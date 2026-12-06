@@ -133,16 +133,20 @@
     denied:           "ההתראות חסומות למכשיר הזה, ומהאתר אי אפשר לבקש שוב. אפשר להחזיר אותן בהגדרות המכשיר, בהרשאות של האפליקציה הזאת.",
     dismissed:        "לא אישרת, ולכן אין תזכורת. אפשר ללחוץ שוב.",
     nokey:            "התזכורות עוד לא חוברו באתר.",
-    nocode:           "צריך להיכנס עם הקוד לפני שמפעילים תזכורת.",
+    nocode:           "צריך להיכנס לפני שמפעילים התראות.",
     failed:           "ההרשאה אושרה, אבל השמירה לא עברה. תנסה שוב בעוד רגע.",
-    on:               "התזכורת פועלת. כל ערב תגיע תזכורת — רק אם עוד לא דיווחת על היום."
+    on:               "ההתראות פועלות. מה שברשימה למטה יגיע לטלפון בשעה שקבעת."
   };
 
   function say(key) {
     var box = el("push-msg");
-    if (!box) return;
-    box.textContent = SAYS[key] || "";
-    box.hidden = !box.textContent;
+    if (box) {
+      box.textContent = SAYS[key] || "";
+      box.hidden = !box.textContent;
+    }
+    // כל שינוי מצב עובר כאן, ולכן זה המקום שממנו רשימת התזכורות
+    // מתעדכנת — ולא רק בפעם הבאה שנכנסים ל"היום".
+    told();
   }
 
   function showButton(on) {
@@ -156,7 +160,21 @@
     var b = el("push-btn");
     if (!b) return;
     b.disabled = on;
-    b.textContent = on ? "רגע…" : "להפעיל תזכורת יומית";
+    b.textContent = on ? "רגע…" : "להפעיל התראות";
+  }
+
+  /* app.js שואל מה המצב, כדי לכתוב שורה אחת מעל רשימת התזכורות.
+     push.js הוא היחיד שיודע מה חוסם, ולכן ההחלטה יושבת כאן. */
+  function pushState() {
+    if (!vapidKey()) return "nokey";
+    if (("Notification" in window) && Notification.permission === "granted") return "on";
+    return blocker() || "off";
+  }
+
+  // נקרא אחרי כל שינוי מצב, כדי שהשורה מעל הרשימה תתעדכן מיד
+  // ולא רק בפעם הבאה שנכנסים ל"היום".
+  function told() {
+    try { if (window.onPushState) window.onPushState(); } catch (e) {}
   }
 
   /* ---------- הרשמה ---------- */
@@ -302,6 +320,36 @@
     render();
   }
 
+  /* ---------- ביטול, ביציאה מהחשבון ----------
+
+     בלי זה מכשיר שיצא מהחשבון ממשיך לקבל את התזכורות של הלקוח שיצא.
+     זה היה רשום כפתוח מ-25-11, וכאן זה נסגר — מהרגע שיש כמה תזכורות
+     ליום, לשלוח אותן ללקוח הלא נכון זה כבר לא פרט.
+
+     **הסדר הוא קודם המסד ואחר כך הדפדפן, ובכוונה.** אם המחיקה במסד
+     נכשלת והביטול בדפדפן עבר, השורה שנשארה תיפול בפנייה הבאה עם 410
+     ו-push_forget ימחק אותה לבד. בסדר ההפוך הייתה נשארת שורה חיה
+     שממשיכה להצליח, וזאת בדיוק הדליפה.
+
+     כשלון לא מפיל את היציאה — זאת הסיבה ל-catch סביב כל צעד. */
+  function pushForget() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      return Promise.resolve();
+    }
+    return readySW()
+      .then(function (reg) { return reg.pushManager.getSubscription(); })
+      .then(function (sub) {
+        if (!sub) return null;
+        return rpc("app_forget_push", { p_endpoint: sub.endpoint })
+          .catch(function () {})
+          .then(function () {
+            try { return sub.unsubscribe().catch(function () {}); }
+            catch (e) { return null; }
+          });
+      })
+      .catch(function () {});
+  }
+
   var btn = el("push-btn");
   if (btn) btn.addEventListener("click", askForPush);
   else document.addEventListener("DOMContentLoaded", function () {
@@ -310,4 +358,6 @@
   });
 
   window.askForPush = askForPush;
+  window.pushState  = pushState;
+  window.pushForget = pushForget;
 })();

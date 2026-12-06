@@ -1,5 +1,5 @@
 /* מטמין את המעטפת בלבד. הנתונים תמיד מהרשת. */
-var CACHE = "bh-shell-v45";
+var CACHE = "bh-shell-v46";
 var SHELL = [
   "./",
   "index.html",
@@ -64,8 +64,9 @@ self.addEventListener("push", function (e) {
   try { if (e.data) d = e.data.json() || {}; } catch (x) { d = {}; }
 
   var title = d.title || "בונים התמדה";
-  // אותו משפט שהאתר כבר אומר במסך "היום" (app.js), ולא ניסוח נוסף
-  var body  = d.body  || "עוד לא דיווחת היום.";
+  // שורת ה"למה" של התזכורת. ריקה היא מצב תקין לגמרי — תזכורת יכולה
+  // להיות כותרת בלבד — ולכן אין כאן נוסח ברירת מחדל שיידחף לתוכה.
+  var body  = d.body || "";
 
   e.waitUntil(self.registration.showNotification(title, {
     body: body,
@@ -73,8 +74,12 @@ self.addEventListener("push", function (e) {
     badge: "icon-192.png",
     lang: "he",
     dir: "rtl",
-    // תג קבוע: אם בכל זאת הגיעו שתיים, השנייה מחליפה ולא נערמת
-    tag: "bh-daily"
+    /* תג לכל תזכורת בנפרד.
+       תג קבוע לכולן — מה שהיה כאן עד עכשיו, כשהייתה תזכורת אחת —
+       גורם לשתי תזכורות לאותה שעה להחליף אחת את השנייה, ורק אחת
+       מהן נראית. מה שהתג כן בא לתת נשמר: אותה תזכורת שנשלחה
+       פעמיים מחליפה את עצמה ולא נערמת. */
+    tag: d.tag || "bh-daily"
   }));
 });
 

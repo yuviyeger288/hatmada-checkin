@@ -17,7 +17,7 @@
   var el = function (id) { return document.getElementById(id); };
   var screens = ["welcome", "gate", "login", "admin", "home", "days", "q1", "q2", "q3",
                  "tasks", "tools", "board", "loop", "stack", "env", "bundle", "twomin",
-                 "deck", "loading"];
+                 "rem", "deck", "loading"];
 
   var STEP = { q1: 1, q2: 2, q3: 3 };
   var STEPS_TOTAL = 3;
@@ -255,7 +255,8 @@
         state.client = rows[0];
         lsSet(KEY_CODE, code);
         pinCodeToUrl(code);
-        return loadCheckins().then(loadTasks).then(loadBoard).then(loadAnswers).then(start);
+        return loadCheckins().then(loadTasks).then(loadBoard).then(loadAnswers)
+          .then(loadReminders).then(start);
       })
       .catch(function (err) {
         if (err && err.message === "no-config") {
@@ -413,6 +414,7 @@
     btn.textContent = reported ? "לשנות את מה שדיווחתי" : "לדווח על היום";
     btn.className = reported ? "btn ghost" : "btn";
 
+    renderRemList();
     show("home");
   }
 
@@ -549,7 +551,11 @@
     var board   = mine(KEY_BOARD);
     var answers = mine(KEY_ANSWERS);
     show("loading");
-    flushPending().then(function () {
+    flushPending()
+      // מנוי המכשיר מתבטל לפני שהקוד נמחק, אחרת הטלפון ימשיך לקבל את
+      // התזכורות של הלקוח שיצא. כשלון כאן לא עוצר את היציאה.
+      .then(function () { return window.pushForget ? window.pushForget() : null; })
+      .then(function () {
       lsDel(KEY_CODE);
       lsDel(board);
       lsDel(answers);
@@ -558,6 +564,8 @@
       state.code = null;
       state.client = null;
       state.checkins = [];
+      reminders = [];
+      remEdit = null;
       state.day = null;
       state.from = "home";
       state.answers = { attended: null, blockers: [], decided: "" };
@@ -572,6 +580,285 @@
 
   el("days-back").addEventListener("click", function () {
     renderHome(false, false);
+  });
+
+  /* ================= תזכורות =================
+     לכל תזכורת שעה, אילו ימים, מה להזכיר ולמה. הרשימה יושבת בתוך
+     "היום", מתחת לכפתור ההתראות, ומסך העריכה נפתח ממנה.
+
+     שלוש החלטות שכדאי לדעת עליהן:
+     1. **מערך ימים ריק = כל יום.** אין "כל יום" ככפתור נפרד, ולכן אין
+        שני מצבים שיכולים לסתור, והמסך תמיד מתאר את מה שבמסד. שבעה
+        ימים שנבחרו נשמרים גם הם כמערך ריק, מאותה סיבה.
+     2. **הלקוח יכול לכבות ולמחוק גם תזכורת שהמלווה רשם.** זאת לא
+        הקלה אלא הגנה: תזכורת מציקה שאי אפשר לכבות באפליקציה נגמרת
+        בכיבוי ההתראות בהגדרות המכשיר — וזה בלתי הפיך מהאתר.
+     3. **הרשימה מופיעה גם לפני שההתראות חוברו**, עם שורה שאומרת את
+        זה. כאן זה שונה מהכפתור של push.js, שמסתיר את עצמו בלי מפתח:
+        כפתור מת לא עושה כלום, אבל תזכורת שנרשמה כן נשמרת. */
+
+  var reminders = [];
+  // התזכורת שבעריכה, כעותק. id ריק = חדשה.
+  var remEdit = null;
+
+  var DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+  var DAY_SHORT = ["א", "ב", "ג", "ד", "ה", "ו", "ש"];
+  var REM_MAX = 10;
+
+  // מה שכתוב מעל הרשימה כשהטלפון עוד לא מקבל התראות. המצב מגיע
+  // מ-push.js, שהוא היחיד שיודע מה חוסם.
+  var REM_OFF = {
+    nokey:             "התזכורות נשמרות. ההתראות עצמן עוד לא חוברו באתר.",
+    off:               "התזכורות נשמרות. כדי שהטלפון יצלצל צריך להפעיל התראות.",
+    dismissed:         "התזכורות נשמרות. כדי שהטלפון יצלצל צריך להפעיל התראות.",
+    denied:            "התזכורות נשמרות, אבל ההתראות חסומות למכשיר הזה.",
+    "ios-home-screen": "התזכורות נשמרות. באייפון הן מצלצלות רק מהאפליקציה שבמסך הבית.",
+    unsupported:       "התזכורות נשמרות, אבל הדפדפן הזה לא יודע לקבל התראות.",
+    insecure:          "התזכורות נשמרות. ההתראות עובדות רק בחיבור מאובטח."
+  };
+
+  function loadReminders() {
+    return rpc("app_get_reminders", { p_code: state.code })
+      .then(function (rows) { reminders = Array.isArray(rows) ? rows : []; })
+      .catch(function () { reminders = []; });
+  }
+
+  // המסד מחזיר "21:00:00", ו-input מסוג time רוצה "21:00"
+  function remClock(t) { return String(t || "").slice(0, 5); }
+
+  function remDays(r) { return Array.isArray(r.days) ? r.days : []; }
+
+  function remWhen(r) {
+    var d = remDays(r);
+    var when = (!d.length || d.length === 7)
+      ? "כל יום"
+      : d.map(function (i) { return DAY_NAMES[i]; }).join(", ");
+    return remClock(r.at_time) + " · " + when;
+  }
+
+  function remRow(r) {
+    var wrap = document.createElement("div");
+    wrap.className = "rem" + (r.active === false ? " off" : "");
+
+    var main = document.createElement("button");
+    main.className = "rem-main";
+    main.type = "button";
+
+    var add = function (cls, text) {
+      if (!text) return;
+      var s = document.createElement("span");
+      s.className = cls;
+      s.textContent = text;
+      main.appendChild(s);
+    };
+
+    add("rem-when", remWhen(r));
+    add("rem-what", r.what || "");
+    add("rem-why", String(r.why || "").trim());
+    if (r.by_coach) add("rem-coach", "המלווה רשם");
+
+    main.addEventListener("click", function () { openRem(r.id); });
+    wrap.appendChild(main);
+
+    var on = r.active !== false;
+    var sw = document.createElement("button");
+    sw.className = "rem-sw";
+    sw.type = "button";
+    sw.setAttribute("aria-pressed", on ? "true" : "false");
+    sw.textContent = on ? "מופעלת" : "כבויה";
+    sw.addEventListener("click", function () { toggleRem(r, sw); });
+    wrap.appendChild(sw);
+
+    return wrap;
+  }
+
+  function renderRemList() {
+    var host = el("rem-list");
+    if (!host) return;
+
+    host.innerHTML = "";
+    reminders.forEach(function (r) { host.appendChild(remRow(r)); });
+
+    el("rem-empty").hidden = reminders.length > 0;
+    // התקרה היא במסד. הכפתור נעלם לפניה, כדי שלא תהיה שגיאה במקום הסבר.
+    el("rem-add").hidden = reminders.length >= REM_MAX;
+
+    var box = el("rem-off");
+    var st = window.pushState ? window.pushState() : "";
+    var text = (reminders.length && st && st !== "on") ? (REM_OFF[st] || "") : "";
+    box.textContent = text;
+    box.hidden = !text;
+  }
+
+  function remBlank() {
+    return { id: null, what: "", why: "", at_time: "21:00", days: [],
+             skip_if_done: false, active: true, by_coach: false };
+  }
+
+  function openRem(id) {
+    var found = null;
+    reminders.forEach(function (r) { if (r.id === id) found = r; });
+
+    // עותק, ולא השורה עצמה: ביטול באמצע לא אמור לשנות את הרשימה
+    remEdit = found
+      ? { id: found.id,
+          what: found.what || "",
+          why: found.why || "",
+          at_time: remClock(found.at_time) || "21:00",
+          days: remDays(found).slice(),
+          skip_if_done: !!found.skip_if_done,
+          active: found.active !== false,
+          by_coach: !!found.by_coach }
+      : remBlank();
+
+    show("rem");
+    renderRem();
+  }
+
+  /* השדות נקראים לתוך העותק לפני כל רינדור מחדש. בלי זה לחיצה על יום
+     באמצע הקלדה הייתה מוחקת את מה שנכתב, כי renderRem כותב את הערכים
+     מהעותק בחזרה לשדות. */
+  function readRem() {
+    if (!remEdit) return;
+    remEdit.at_time = el("rem-time").value || "";
+    remEdit.what    = el("rem-what").value;
+    remEdit.why     = el("rem-why").value;
+  }
+
+  function renderRemNote() {
+    var what = String(el("rem-what").value || "").trim();
+    var time = String(el("rem-time").value || "").trim();
+    el("rem-note").textContent = !time ? "צריך שעה."
+      : !what ? "צריך לכתוב מה להזכיר."
+      : "";
+    el("rem-save").disabled = !what || !time;
+  }
+
+  function renderRem() {
+    var r = remEdit;
+    if (!r) return;
+
+    el("rem-eyebrow").textContent = r.id ? "תזכורת" : "תזכורת חדשה";
+    el("rem-coach").hidden = !r.by_coach;
+    el("rem-time").value = r.at_time || "21:00";
+    el("rem-what").value = r.what || "";
+    el("rem-why").value  = r.why || "";
+    el("rem-skip").setAttribute("aria-pressed", r.skip_if_done ? "true" : "false");
+    el("rem-del").hidden = !r.id;
+
+    var host = el("rem-days");
+    host.innerHTML = "";
+    DAY_SHORT.forEach(function (short, i) {
+      var b = document.createElement("button");
+      b.className = "mark";
+      b.type = "button";
+      b.textContent = short;
+      b.setAttribute("aria-label", DAY_NAMES[i]);
+      b.setAttribute("aria-pressed", r.days.indexOf(i) !== -1 ? "true" : "false");
+      b.addEventListener("click", function () {
+        readRem();
+        var at = r.days.indexOf(i);
+        if (at === -1) r.days.push(i); else r.days.splice(at, 1);
+        r.days.sort(function (x, y) { return x - y; });
+        renderRem();
+      });
+      host.appendChild(b);
+    });
+
+    el("rem-days-note").textContent = (!r.days.length || r.days.length === 7)
+      ? "אם לא תבחר יום, התזכורת תגיע כל יום."
+      : "תגיע ב" + (r.days.length === 1 ? "יום " : "ימים ") +
+        r.days.map(function (i) { return DAY_NAMES[i]; }).join(", ") + ".";
+
+    renderRemNote();
+  }
+
+  function saveRem() {
+    readRem();
+    var r = remEdit;
+    if (!r) return;
+
+    var what = String(r.what || "").trim();
+    if (!what || !r.at_time) { renderRemNote(); return; }
+
+    // שבעה ימים שנבחרו הם "כל יום", ונשמרים כמערך ריק — אחרת היו שתי
+    // דרכים לכתוב את אותו דבר, והמסך היה צריך להכיר את שתיהן.
+    var days = r.days.slice().sort(function (x, y) { return x - y; });
+    if (days.length === 7) days = [];
+
+    el("rem-save").disabled = true;
+    el("rem-note").textContent = "שומר…";
+
+    rpc("app_save_reminder", {
+      p_code: state.code,
+      p_id:   r.id,
+      p_what: what,
+      p_why:  String(r.why || "").trim(),
+      p_time: r.at_time,
+      p_days: days,
+      p_skip: !!r.skip_if_done,
+      p_active: r.active !== false
+    })
+      .then(loadReminders)
+      .then(function () { remEdit = null; renderHome(false, false); })
+      .catch(function () {
+        el("rem-save").disabled = false;
+        el("rem-note").textContent = "לא נשמר. תנסה שוב בעוד רגע.";
+      });
+  }
+
+  function delRem() {
+    if (!remEdit || !remEdit.id) return;
+    if (!window.confirm("למחוק את התזכורת?")) return;
+
+    var btn = el("rem-del");
+    btn.disabled = true;
+    rpc("app_delete_reminder", { p_code: state.code, p_id: remEdit.id })
+      .then(loadReminders)
+      .then(function () { btn.disabled = false; remEdit = null; renderHome(false, false); })
+      .catch(function () {
+        btn.disabled = false;
+        el("rem-note").textContent = "לא נמחק. תנסה שוב בעוד רגע.";
+      });
+  }
+
+  /* כיבוי והדלקה מהרשימה, בלי לפתוח את מסך העריכה. נשלח כעדכון מלא
+     של אותה שורה, כדי שתהיה פונקציית שמירה אחת ולא שתיים. */
+  function toggleRem(r, sw) {
+    var next = (r.active === false);
+    sw.disabled = true;
+    rpc("app_save_reminder", {
+      p_code: state.code,
+      p_id:   r.id,
+      p_what: r.what,
+      p_why:  r.why || "",
+      p_time: remClock(r.at_time),
+      p_days: remDays(r),
+      p_skip: !!r.skip_if_done,
+      p_active: next
+    })
+      .then(function () { r.active = next; })
+      .catch(function () {})
+      .then(function () { sw.disabled = false; renderRemList(); });
+  }
+
+  // push.js קורא לזה אחרי כל שינוי מצב התראות, כדי שהשורה מעל הרשימה
+  // תתעדכן ברגע שהלקוח אישר ולא רק בכניסה הבאה ל"היום".
+  window.onPushState = function () { renderRemList(); };
+
+  el("rem-add").addEventListener("click", function () { openRem(null); });
+  el("rem-back").addEventListener("click", function () { remEdit = null; renderHome(false, false); });
+  el("rem-save").addEventListener("click", saveRem);
+  el("rem-del").addEventListener("click", delRem);
+
+  el("rem-skip").addEventListener("click", function () {
+    if (!remEdit) return;
+    remEdit.skip_if_done = !remEdit.skip_if_done;
+    el("rem-skip").setAttribute("aria-pressed", remEdit.skip_if_done ? "true" : "false");
+  });
+
+  ["rem-what", "rem-why", "rem-time"].forEach(function (id) {
+    el(id).addEventListener("input", renderRemNote);
   });
 
   /* ================= משימות ================= */
@@ -2169,6 +2456,28 @@
     });
   }
 
+  /* כתיבה מדף הניהול. בלי פונקציה חדשה במסד: הטוקן של המחובר נשלח
+     ישירות ל-PostgREST, ומדיניות reminders_coach היא שמחליטה אם
+     הלקוח הזה שלו. לקוח שאינו מלווה מקבל כאן 403, לא מסך חסום
+     שאפשר לעקוף. */
+  function apiSend(method, path, body) {
+    var cfg = window.CONFIG || {};
+    var init = {
+      method: method,
+      headers: {
+        "apikey": cfg.SUPABASE_ANON_KEY,
+        "Authorization": "Bearer " + session.token,
+        "Content-Type": "application/json",
+        "Prefer": "return=representation"
+      }
+    };
+    if (body) init.body = JSON.stringify(body);
+    return fetch(base() + "/rest/v1/" + path, init).then(function (r) {
+      if (!r.ok) throw new Error("http-" + r.status);
+      return r.status === 204 ? null : r.json();
+    });
+  }
+
   function node(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -2449,6 +2758,145 @@
     box.appendChild(aBoardBlock(board));
   }
 
+  /* התזכורות של לקוח אחד, בדף הניהול: לראות, לכבות, למחוק ולהוסיף.
+     התזכורת שהמלווה מוסיף מסומנת by_coach, וזה כל מה שהסימון עושה —
+     הלקוח יכול לכבות ולמחוק אותה כמו כל אחרת, ובדיוק בשביל זה המסך
+     הזה מראה את מצבה. אם היא כבויה, הוא כיבה אותה, וזאת שיחה. */
+  function aRemBlock(box, clientId) {
+    var draft = { at_time: "21:00", days: [] };
+
+    function reload() {
+      box.innerHTML = "";
+      box.appendChild(node("p", "a-empty", "טוען…"));
+      return apiGet("reminders?select=id,what,why,at_time,days,skip_if_done,active,by_coach" +
+                    "&client_id=eq." + encodeURIComponent(clientId) + "&order=at_time.asc")
+        .then(function (rows) { draw(rows || []); })
+        .catch(function () {
+          box.innerHTML = "";
+          box.appendChild(node("p", "a-empty", "לא הצלחתי לטעון."));
+        });
+    }
+
+    function remLine(r) {
+      var wrap = node("div", "rem" + (r.active === false ? " off" : ""));
+
+      var main = node("div", "rem-main");
+      main.appendChild(node("span", "rem-when", remWhen(r)));
+      main.appendChild(node("span", "rem-what", r.what || ""));
+      if (String(r.why || "").trim()) main.appendChild(node("span", "rem-why", r.why));
+      main.appendChild(node("span", "rem-coach", r.by_coach ? "רשמת אתה" : "הוא רשם"));
+      if (r.skip_if_done) main.appendChild(node("span", "rem-coach", "רק אם לא דיווח"));
+      wrap.appendChild(main);
+
+      var on = r.active !== false;
+      var sw = node("button", "rem-sw", on ? "מופעלת" : "כבויה");
+      sw.type = "button";
+      sw.setAttribute("aria-pressed", on ? "true" : "false");
+      sw.addEventListener("click", function () {
+        sw.disabled = true;
+        apiSend("PATCH", "reminders?id=eq." + encodeURIComponent(r.id), { active: !on })
+          .then(reload)
+          .catch(function () { sw.disabled = false; });
+      });
+      wrap.appendChild(sw);
+
+      var del = node("button", "row-del", "×");
+      del.type = "button";
+      del.setAttribute("aria-label", "למחוק");
+      del.addEventListener("click", function () {
+        if (!window.confirm("למחוק את התזכורת „" + (r.what || "") + "”?")) return;
+        del.disabled = true;
+        apiSend("DELETE", "reminders?id=eq." + encodeURIComponent(r.id))
+          .then(reload)
+          .catch(function () { del.disabled = false; });
+      });
+      wrap.appendChild(del);
+
+      return wrap;
+    }
+
+    function draw(rows) {
+      box.innerHTML = "";
+
+      if (!rows.length) box.appendChild(node("p", "a-empty", "אין לו תזכורות."));
+      var list = node("div", "rem-list");
+      rows.forEach(function (r) { list.appendChild(remLine(r)); });
+      box.appendChild(list);
+
+      var form = node("div", "a-remform");
+      form.appendChild(node("p", "a-k", "להוסיף תזכורת"));
+
+      var time = document.createElement("input");
+      time.type = "time";
+      time.className = "field";
+      time.value = draft.at_time;
+      time.addEventListener("input", function () { draft.at_time = time.value; });
+      form.appendChild(time);
+
+      var dayHost = node("div", "marks rem-days");
+      DAY_SHORT.forEach(function (short, i) {
+        var b = node("button", "mark", short);
+        b.type = "button";
+        b.setAttribute("aria-label", DAY_NAMES[i]);
+        b.setAttribute("aria-pressed", draft.days.indexOf(i) !== -1 ? "true" : "false");
+        b.addEventListener("click", function () {
+          var at = draft.days.indexOf(i);
+          if (at === -1) draft.days.push(i); else draft.days.splice(at, 1);
+          b.setAttribute("aria-pressed", draft.days.indexOf(i) !== -1 ? "true" : "false");
+        });
+        dayHost.appendChild(b);
+      });
+      form.appendChild(dayHost);
+      form.appendChild(node("p", "a-empty", "אף יום שלא נבחר = כל יום."));
+
+      var what = document.createElement("input");
+      what.type = "text";
+      what.className = "field";
+      what.maxLength = 60;
+      what.placeholder = "מה להזכיר";
+      form.appendChild(what);
+
+      var why = document.createElement("input");
+      why.type = "text";
+      why.className = "field";
+      why.maxLength = 120;
+      why.placeholder = "למה · רשות";
+      form.appendChild(why);
+
+      var msg = node("p", "a-empty", "");
+      var add = node("button", "a-toggle", "להוסיף");
+      add.type = "button";
+      add.addEventListener("click", function () {
+        var w = what.value.trim();
+        if (!w) { msg.textContent = "צריך לכתוב מה להזכיר."; return; }
+        if (!draft.at_time) { msg.textContent = "צריך שעה."; return; }
+        if (rows.length >= REM_MAX) { msg.textContent = "יש לו כבר " + REM_MAX + " תזכורות."; return; }
+
+        var days = draft.days.slice().sort(function (x, y) { return x - y; });
+        if (days.length === 7) days = [];
+
+        add.disabled = true;
+        msg.textContent = "שומר…";
+        apiSend("POST", "reminders", {
+          client_id: clientId,
+          what: w,
+          why: why.value.trim(),
+          at_time: draft.at_time,
+          days: days,
+          by_coach: true,
+          active: true
+        })
+          .then(function () { draft = { at_time: "21:00", days: [] }; return reload(); })
+          .catch(function () { add.disabled = false; msg.textContent = "לא נשמר."; });
+      });
+      form.appendChild(add);
+      form.appendChild(msg);
+      box.appendChild(form);
+    }
+
+    reload();
+  }
+
   function adminCard(c) {
     var card = node("div", "a-card");
 
@@ -2536,6 +2984,26 @@
 
     card.appendChild(tBtn);
     card.appendChild(tbox);
+
+    var rbox = node("div", "a-log");
+    rbox.hidden = true;
+
+    var rShut = "התזכורות שלו ↓";
+    var rBtn  = node("button", "a-toggle", rShut);
+    rBtn.type = "button";
+    var rLoaded = false;
+
+    rBtn.addEventListener("click", function () {
+      if (!rbox.hidden) { rbox.hidden = true; rBtn.textContent = rShut; return; }
+      rbox.hidden = false;
+      rBtn.textContent = "סגור ↑";
+      if (rLoaded) return;
+      rLoaded = true;
+      aRemBlock(rbox, c.id);
+    });
+
+    card.appendChild(rBtn);
+    card.appendChild(rbox);
     return card;
   }
 

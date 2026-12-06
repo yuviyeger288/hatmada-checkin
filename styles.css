@@ -878,3 +878,62 @@ body.has-tabs #app{
   background:none;border:0;padding:2px 0;cursor:pointer;text-decoration:none;
 }
 .lesson-link:active{color:var(--primary-dark)}
+
+/* ===== תזכורות =====
+   הרשימה יושבת בתוך "היום", מתחת לכפתור ההתראות. */
+.rem-block{display:flex;flex-direction:column;gap:10px;width:100%}
+.rem-list{display:flex;flex-direction:column;gap:8px}
+.rem-list:empty{display:none}
+
+.rem{
+  background:var(--card);
+  border:1px solid var(--card-border);
+  border-radius:var(--r-md);
+  padding:10px 12px;
+  display:flex;
+  flex-direction:row-reverse;
+  align-items:center;
+  gap:10px;
+}
+/* תזכורת כבויה נשארת קריאה אבל לא תובעת את העין */
+.rem.off .rem-main{opacity:.5}
+
+.rem-main{
+  flex:1;min-width:0;
+  display:flex;flex-direction:column;gap:1px;
+  font:inherit;text-align:right;
+  background:none;border:0;padding:0;cursor:pointer;color:inherit;
+}
+.rem-when{font-size:13px;font-weight:700;color:var(--text-muted)}
+.rem-what{font-size:17px;font-weight:800;line-height:1.35}
+.rem-why{font-size:14px;color:var(--text-muted);line-height:1.4}
+.rem-coach{font-size:12px;font-weight:700;color:var(--text-dim)}
+
+/* המתג. טקסט ולא אייקון — על טלפון, "כבויה" חד יותר מנקודה אפורה. */
+.rem-sw{
+  font:inherit;font-size:13px;font-weight:700;line-height:1;
+  flex-shrink:0;
+  padding:8px 10px;
+  border-radius:var(--r-full);
+  border:1px solid var(--card-border);
+  background:var(--background);
+  color:var(--text-dim);
+  cursor:pointer;
+}
+.rem-sw[aria-pressed="true"]{
+  background:var(--primary);
+  border-color:var(--primary);
+  color:var(--on-primary);
+}
+
+/* שבעה ימים ברוחב המסך, ולא ברוחב קבוע כמו .mark הרגיל */
+.rem-days{display:flex;gap:5px;width:100%}
+.rem-days .mark{flex:1 1 0;width:auto;min-width:0;font-size:15px}
+
+/* טופס ההוספה בדף הניהול */
+.a-remform{
+  display:flex;flex-direction:column;gap:8px;
+  margin-top:12px;padding-top:12px;
+  border-top:1px solid var(--card-border);
+}
+.a-remform .field{font-size:16px;padding:10px 12px}

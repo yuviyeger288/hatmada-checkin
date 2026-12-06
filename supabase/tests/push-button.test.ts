@@ -133,6 +133,9 @@ function run(opts: Opts): Seen {
     msg: els["push-msg"].hidden ? "" : els["push-msg"].textContent,
     fetches,
     exposed: typeof sandbox.askForPush,
+    // המצב ש-app.js שואל עליו, כדי לכתוב שורה מעל רשימת התזכורות
+    state: typeof sandbox.pushState === "function" ? sandbox.pushState() : "",
+    canForget: typeof sandbox.pushForget,
   };
 }
 
@@ -155,7 +158,7 @@ console.log("עם מפתח, אנדרואיד, ההרשאה עוד לא נשאל�
 r = run({ key: KEY, permission: "default" });
 check("הכפתור מופיע", r.button, "shown");
 check("ההסבר מופיע יחד איתו, לפני הלחיצה", r.why, "shown");
-check("הכתובית על הכפתור", r.label, "להפעיל תזכורת יומית");
+check("הכתובית על הכפתור", r.label, "להפעיל התראות");
 check("בלי הודעה מקדימה", r.msg, "");
 check("ובלי פנייה לרשת לפני שנלחץ", r.fetches, []);
 
@@ -164,8 +167,8 @@ check("ובלי פנייה לרשת לפני שנלחץ", r.fetches, []);
 console.log("ההרשאה כבר אושרה");
 r = run({ key: KEY, permission: "granted" });
 check("הכפתור נעלם", r.button, "hidden");
-check("וההודעה אומרת שהתזכורת פועלת",
-  r.msg, "התזכורת פועלת. כל ערב תגיע תזכורת — רק אם עוד לא דיווחת על היום.");
+check("וההודעה מפנה לרשימת התזכורות",
+  r.msg, "ההתראות פועלות. מה שברשימה למטה יגיע לטלפון בשעה שקבעת.");
 
 /* ---------- 4. ההרשאה נדחתה — אין דרך חזרה מהאתר ---------- */
 
@@ -196,6 +199,29 @@ console.log("בלי מפתח — גם הרשאה שאושרה לא מחזירה 
 r = run({ key: "", permission: "granted" });
 check("עדיין שום דבר", r.button, "hidden");
 check("ובלי פנייה לרשת", r.fetches, []);
+
+/* ---------- 8. המצב ש-app.js שואל עליו ----------
+   רשימת התזכורות מופיעה גם כשההתראות לא מחוברות, ומעליה שורה אחת
+   שאומרת מה חסר. השורה נבחרת לפי המצב הזה, ולכן כל ערך שהוא מחזיר
+   חייב להיות אחד מאלה שיש להם נוסח ב-REM_OFF שב-app.js. */
+
+console.log("המצב שרשימת התזכורות נשענת עליו");
+check("בלי מפתח", run({ key: "", permission: "default" }).state, "nokey");
+check("עם מפתח, ההרשאה עוד לא נשאלה", run({ key: KEY, permission: "default" }).state, "off");
+check("ההרשאה אושרה", run({ key: KEY, permission: "granted" }).state, "on");
+check("ההרשאה נדחתה", run({ key: KEY, permission: "denied" }).state, "denied");
+check("אייפון לא מהמסך הבית",
+  run({
+    key: KEY, push: false, standalone: false,
+    ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari",
+  }).state, "ios-home-screen");
+check("דפדפן בלי התראות", run({ key: KEY, notif: false, push: false }).state, "unsupported");
+check("חיבור לא מאובטח", run({ key: KEY, secure: false }).state, "insecure");
+
+// בלי זה היציאה מהחשבון משאירה את המכשיר רשום על הלקוח שיצא
+check("pushForget נחשפה ל-app.js", run({ key: KEY, permission: "granted" }).canForget, "function");
+check("וגם בלי מפתח, כדי שיציאה תעבוד בכל מצב",
+  run({ key: "", permission: "default" }).canForget, "function");
 
 /* ---------- סיום ---------- */
 

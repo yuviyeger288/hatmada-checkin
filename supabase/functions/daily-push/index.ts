@@ -1,13 +1,16 @@
-/* התזכורת היומית — הפונקציה ששולחת.
+/* התזכורות — הפונקציה ששולחת.
  *
- * pg_cron קורא לה כל שעה, והיא שולחת רק בשעה אחת ביום, לפי שעון ישראל
- * (ראו israelHour למה כל שעה ולא פעם ביום).
+ * pg_cron קורא לה כל חמש דקות, והמסד הוא שמחליט מה בשל: לכל תזכורת
+ * שעה ואילו ימים משל עצמה, ו-push_due_now() מחזירה בדיוק את מה שהגיע
+ * זמנו. **אין כאן יותר בדיקת שעה**, ובכוונה — שעה אחת מקודדת בפונקציה
+ * היתה כל העניין של הגרסה הקודמת, שבה היתה תזכורת אחת ב-21:00.
  *
- * שתי ההחלטות שהיא מקיימת:
- *   1. שולחים רק למי שעוד לא דיווח היום. הבדיקה היא push_due_today()
- *      במסד, שבודקת מול checkins לפני כל שליחה.
- *   2. התראה אחת ליום, בלי נדנוד. push_mark_sent() רושם מי קיבל, ולכן
- *      גם הרצה ידנית נוספת באותו יום לא תשלח שוב.
+ * שלוש ההחלטות שהיא מקיימת, וכולן יושבות במסד ולא כאן:
+ *   1. "רק אם עוד לא דיווח" חל על התזכורת שמסומנת skip_if_done, ולא
+ *      על כולן. ל"כושר קרבי ב-18:00" אין קשר לשאלה אם הלקוח דיווח.
+ *   2. פעם אחת ביום לכל תזכורת. push_mark_reminder_sent() רושם זאת,
+ *      ולכן גם הרצה נוספת באותו יום לא תשלח שוב.
+ *   3. חלון השלמה של חצי שעה, אם הרצה אחת נפלה.
  *
  * אין כאן שום ייבוא חיצוני בכוונה: ההצפנה ב-webpush.ts כתובה מעל
  * Web Crypto, והקריאות למסד הן fetch רגיל. ייבוא שנשבר מתגלה רק בפריסה.
@@ -46,18 +49,18 @@ const VAPID: Vapid = {
   subject: env("VAPID_SUBJECT") || "mailto:push@hatmada.invalid",
 };
 
-const PUSH_HOUR = parseInt(env("PUSH_HOUR") || "21", 10);
+/* PUSH_HOUR, PUSH_TITLE ו-PUSH_BODY ירדו. השעה והטקסט של כל תזכורת
+   יושבים בשורה שלה בטבלת reminders, ושם הלקוח או המלווה קובעים אותם.
+   מי שהגדיר אותם כמשתני סביבה לפני השינוי — הם פשוט לא נקראים יותר. */
 
-const TEXT = {
-  title: env("PUSH_TITLE") || "בונים התמדה",
-  // אותו משפט שהאתר כבר אומר במסך "היום" (app.js), ולא ניסוח נוסף
-  body: env("PUSH_BODY") || "עוד לא דיווחת היום.",
-};
+/* כותרת למקרה שהתזכורת הגיעה בלי טקסט. לא אמור לקרות — what הוא
+   not null במסד — וזה גיבוי כדי שלא תצא התראה בלי כותרת בכלל. */
+const FALLBACK_TITLE = "בונים התמדה";
 
 /* תזכורת הבדיקה אומרת שהיא בדיקה. היא נשלחת למלווה, לא ללקוח. */
 const TEST_TEXT = {
-  title: "בונים התמדה",
-  body: "בדיקה. ככה נראית התזכורת.",
+  title: "בדיקה",
+  body: "ככה נראית התזכורת.",
 };
 
 /* ---------- השעה בישראל ---------- */
@@ -151,47 +154,85 @@ interface Summary {
   problems: string[];
 }
 
+/* שורה אחת לכל צירוף של תזכורת בשלה ומכשיר רשום. לקוח עם שני
+   מכשירים ושתי תזכורות בשלות מייצר ארבע שורות. */
+interface DueRow extends Subscription {
+  reminder_id: string;
+  what: string;
+  why: string;
+}
+
+/* מה שרואים על המסך של הטלפון.
+   הכותרת היא מה שהלקוח כתב, והגוף הוא ה"למה". **גוף ריק נשאר ריק**
+   ו-sw.js לא דוחף שורה משלו במקומו — תזכורת יכולה להיות כותרת בלבד.
+   התג הוא לכל תזכורת בנפרד, אחרת שתיים לאותה שעה מחליפות אחת את
+   השנייה ורק אחת נראית. */
+export function reminderText(
+  row: { reminder_id: string; what?: string; why?: string },
+): Record<string, string> {
+  return {
+    title: String(row.what || "").trim() || FALLBACK_TITLE,
+    body: String(row.why || "").trim(),
+    tag: "bh-" + row.reminder_id,
+  };
+}
+
 async function run(): Promise<Summary> {
   const out: Summary = {
     hour: israelHour(), due: 0, sent: 0, dropped: 0, failed: 0, problems: [],
   };
 
-  const rows = (await rpc("push_due_today", {})) as Subscription[] | null;
+  const rows = (await rpc("push_due_now", {})) as DueRow[] | null;
   const due = rows || [];
   out.due = due.length;
 
-  for (const sub of due) {
-    const r = await send(sub, TEXT, VAPID);
+  /* מכשיר שהשירות הודיע שהוא מת נמחק פעם אחת, ולא נוסה שוב באותה
+     הרצה. בלי זה כל תזכורת בשלה היתה פונה אליו מחדש ומוחקת שוב. */
+  const dead = new Set<string>();
 
-    if (r.ok) {
-      await rpc("push_mark_sent", { p_endpoint: sub.endpoint });
-      out.sent++;
-      continue;
-    }
+  /* תזכורת נרשמת כנשלחה אם לפחות מכשיר אחד קיבל אותה, ואחרי שכל
+     השורות שלה טופלו. הסימון הוא לכל תזכורת ולא לכל מכשיר, ולכן
+     מכשיר שנכשל לא יקבל אותה היום — זה המחיר של לא לשלוח פעמיים
+     למכשיר שכן קיבל, וזה המחיר הנכון. */
+  const landed = new Set<string>();
+
+  for (const row of due) {
+    if (dead.has(row.endpoint)) continue;
+
+    const r = await send(row, reminderText(row), VAPID);
+
+    if (r.ok) { landed.add(row.reminder_id); out.sent++; continue; }
 
     if (r.gone) {
-      await rpc("push_forget", { p_endpoint: sub.endpoint });
+      dead.add(row.endpoint);
+      await rpc("push_forget", { p_endpoint: row.endpoint });
       out.dropped++;
       continue;
     }
 
     out.failed++;
     let where = "?";
-    try { where = new URL(sub.endpoint).host; } catch { /* כתובת לא תקינה */ }
+    try { where = new URL(row.endpoint).host; } catch { /* כתובת לא תקינה */ }
     out.problems.push(where + " → " + r.status + " " + r.detail);
+  }
+
+  for (const id of landed) {
+    await rpc("push_mark_reminder_sent", { p_reminder: id });
   }
 
   return out;
 }
 
 /* ---------- תזכורת בדיקה, ללקוח אחד ----------
-   שני הבדלים מהמסלול הרגיל, ושניהם במתכוון:
+   שלושה הבדלים מהמסלול הרגיל, וכולם במתכוון:
 
-   1. נשלח גם למי שכבר דיווח היום (push_targets_for ולא push_due_today),
-      אחרת אי אפשר לבדוק אחרי שדיווחת.
-   2. **אין push_mark_sent.** אם הבדיקה היתה מסמנת את היום כ"נשלח",
-      התזכורת האמיתית של אותו ערב לא היתה יוצאת — והבדיקה היתה הורסת
-      בדיוק את מה שהיא באה לבדוק. */
+   1. נשלח בכל שעה ולכל מכשיר רשום (push_targets_for ולא push_due_now),
+      אחרת אי אפשר לבדוק ב-10 בבוקר או אחרי שדיווחת.
+   2. **אין סימון "נשלח".** אם הבדיקה היתה מסמנת את התזכורת, זאת של
+      אותו יום לא היתה יוצאת — והבדיקה היתה הורסת בדיוק את מה שהיא
+      באה לבדוק.
+   3. הטקסט הוא של התזכורת הפעילה הראשונה שלו, כדי שיהיה אפשר לראות
+      איך היא תיראה בפועל — עם "בדיקה" בכותרת, שלא יהיה ספק מה זה. */
 
 interface TestResult {
   status: "sent" | "no-device" | "no-key" | "failed";
@@ -212,8 +253,22 @@ async function runTest(clientId: string): Promise<TestResult> {
     return out;
   }
 
+  let text: Record<string, string> = { ...TEST_TEXT, tag: "bh-test" };
+  try {
+    const s = (await rpc("push_sample_for", { p_client: clientId })) as
+      Array<{ what: string; why: string }> | null;
+    const one = s && s.length ? s[0] : null;
+    if (one && String(one.what || "").trim()) {
+      text = {
+        title: "בדיקה · " + String(one.what).trim(),
+        body: String(one.why || "").trim() || TEST_TEXT.body,
+        tag: "bh-test",
+      };
+    }
+  } catch { /* אין תזכורות, או שהקריאה נפלה — נוסח הבדיקה הכללי יעשה */ }
+
   for (const sub of targets) {
-    const r = await send(sub, TEST_TEXT, VAPID);
+    const r = await send(sub, text, VAPID);
 
     if (r.ok) { out.sent++; continue; }
 
@@ -281,14 +336,11 @@ export async function handler(req: Request): Promise<Response> {
     return json({ error: "missing VAPID_PUBLIC_KEY or VAPID_PRIVATE_KEY" }, 500);
   }
 
-  // force מדלג על בדיקת השעה בלבד. שתי ההחלטות נשמרות גם אז: מי
-  // שדיווח לא יקבל, ומי שכבר קיבל היום לא יקבל שוב.
-  const force = body.force === true;
-
-  const hour = israelHour();
-  if (!force && hour !== PUSH_HOUR) {
-    return json({ skipped: "not the hour", hour, want: PUSH_HOUR });
-  }
+  /* force התקבל עד עכשיו כדי לדלג על בדיקת השעה. **אין יותר בדיקת
+     שעה** — כל תזכורת נושאת את שלה, ו-push_due_now() היא שמחליטה —
+     ולכן הוא מקובל ומתעלמים ממנו, כדי שקריאה ידנית שנשמרה במקום
+     כלשהו לא תיפול. אין לו מה לכפות: תזכורת שלא הגיע זמנה לא תצא
+     גם ככה, וזה בכוונה — "לשלוח עכשיו" הוא כפתור הבדיקה. */
 
   try {
     return json(await run());
