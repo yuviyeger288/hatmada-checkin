@@ -277,13 +277,37 @@
   /* כשההרשאה כבר ניתנה, המנוי נשמר שוב בשקט. זה מה שמציל את המקרה
      שבו ההרשמה עברה בדפדפן אבל השמירה במסד נפלה: בלי זה הלקוח רואה
      כפתור מאושר ולא מקבל תזכורות לעולם, ואין לו שום דרך לדעת. */
-  function resave() {
+  /* **הרשאה אינה מנוי.** זה מה שנשבר כאן ב-7-12: ההרשאה ניתנה בחשבון
+     אחד, ומאז כל חשבון באותו מכשיר ראה permission === "granted" — כי
+     ההרשאה היא לפי אתר ולא לפי לקוח. הגרסה הקודמת הסיקה מזה שהמכשיר
+     רשום, הסתירה את הכפתור, אמרה ״ההתראות פועלות״, וחיפשה מנוי קיים.
+     מנוי לא היה, היא שתקה, ונשאר מסך שמכריז שהכול עובד בזמן שאין
+     שורה אחת במסד ואין דרך לנסות שוב.
+
+     עכשיו: אם אין מנוי — יוצרים אותו. ההרשאה כבר ניתנה, ולכן subscribe
+     לא ישאל שום דבר. ואם גם זה נכשל, הכפתור חוזר ונאמר שזה נכשל,
+     במקום להבטיח הבטחה ריקה. */
+  function ensure() {
     var code = clientCode();
-    if (!code || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    if (!code || !vapidKey()) return;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+
     readySW()
-      .then(function (reg) { return reg.pushManager.getSubscription(); })
-      .then(function (sub) { if (sub) return save(sub, code); })
-      .catch(function () {});
+      .then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (sub) {
+          return sub || reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: b64ToBytes(vapidKey())
+          });
+        });
+      })
+      .then(function (sub) { return save(sub, code); })
+      .then(function () { say("on"); })
+      .catch(function () {
+        showButton(true);
+        busy(false);
+        say("failed");
+      });
   }
 
   function render() {
@@ -292,8 +316,10 @@
     var granted = ("Notification" in window) && Notification.permission === "granted";
     if (granted) {
       showButton(false);
-      say("on");
-      resave();
+      // בכוונה בלי "on" כאן: רק ensure() יודעת אם באמת יש מנוי שמור,
+      // והיא זאת שתאמר את זה — או תחזיר את הכפתור אם לא.
+      say("");
+      ensure();
       return;
     }
 
