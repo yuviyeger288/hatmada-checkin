@@ -90,11 +90,42 @@ export function sameSecret(a: string, b: string): boolean {
 
 /* הפונקציה בודקת את המפתח בעצמה, ולא נשענת רק על שער ה-JWT של
    הפלטפורמה. כך היא מוגנת גם אם נפרסה עם --no-verify-jwt. */
+/* הדרך השנייה להיכנס: טוקן שהוא service_role.
+ *
+ * למה היא נחוצה — הפרויקט עבר למפתחות החדשים, ולכן Supabase מזריק
+ * לפונקציה כ-SUPABASE_SERVICE_ROLE_KEY מפתח בפורמט sb_secret_ (41 תווים),
+ * בזמן שה-cron שולח את ה-service_role JWT (219 תווים). שני אלה לעולם לא
+ * יהיו שווים, וההשוואה לבדה החזירה 401 בכל הרצה.
+ *
+ * **למה זה בטוח:** supabase/config.toml מקבע verify_jwt = true, ולכן
+ * הפלטפורמה כבר אימתה את החתימה לפני שהקוד הזה רץ, והתביעה role אמינה.
+ * טוקן anon ייפול כאן, כי ה-role שלו אינו service_role.
+ *
+ * ⚠ אם verify_jwt יוחזר ל-false — למחוק את הפונקציה הזאת באותה נשימה.
+ *   בלי השער אפשר להמציא טוקן עם role: "service_role" ולהפעיל שליחה
+ *   לכל הלקוחות. */
+export function serviceRoleJwt(token: string): boolean {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const b = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(b + "=".repeat((4 - (b.length % 4)) % 4)));
+    return !!claims && claims.role === "service_role";
+  } catch {
+    return false;
+  }
+}
+
 function allowed(req: Request): boolean {
-  if (!SECRET_KEY) return false;
   const bearer = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  return sameSecret(bearer, SECRET_KEY) ||
-         sameSecret(req.headers.get("apikey") || "", SECRET_KEY);
+  const apikey = req.headers.get("apikey") || "";
+
+  // הדרך הראשונה, ללא שינוי: המפתח הסודי עצמו, בהשוואה בזמן קבוע
+  if (SECRET_KEY && (sameSecret(bearer, SECRET_KEY) || sameSecret(apikey, SECRET_KEY))) {
+    return true;
+  }
+
+  return serviceRoleJwt(bearer) || serviceRoleJwt(apikey);
 }
 
 /* ---------- קריאות למסד ---------- */

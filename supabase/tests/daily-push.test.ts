@@ -196,6 +196,33 @@ ok("סוד שונה נדחה", !mod.sameSecret("abc", "abd"));
 ok("אורך שונה נדחה", !mod.sameSecret("abc", "abcd"));
 ok("ריק נדחה", !mod.sameSecret("", ""));
 
+/* ---------- 2ב. הדרך השנייה: טוקן service_role ----------
+   נוספה אחרי שהתברר שהפרויקט עבר למפתחות החדשים: הסביבה מחזיקה
+   sb_secret_ בן 41 תווים וה-cron שולח JWT בן 219, ושני אלה לעולם לא
+   יהיו שווים. הבדיקה הזאת נועלת את מה שכן מתקבל ומה שלא.
+
+   החתימה כאן לא נבדקת בכוונה — זה תפקידו של שער הפלטפורמה, שמקובע
+   ב-config.toml. הפונקציה בודקת את התביעה בלבד. */
+
+function fakeJwt(payload: Record<string, unknown>, parts = 3): string {
+  const b64 = (o: unknown) =>
+    Buffer.from(JSON.stringify(o)).toString("base64")
+      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const head = b64({ alg: "HS256", typ: "JWT" });
+  const body = b64(payload);
+  return parts === 3 ? head + "." + body + ".sig" : head + "." + body;
+}
+
+console.log("טוקן service_role");
+ok("service_role מתקבל", mod.serviceRoleJwt(fakeJwt({ role: "service_role" })));
+ok("anon נדחה", !mod.serviceRoleJwt(fakeJwt({ role: "anon" })));
+ok("authenticated נדחה", !mod.serviceRoleJwt(fakeJwt({ role: "authenticated" })));
+ok("בלי role נדחה", !mod.serviceRoleJwt(fakeJwt({ sub: "123" })));
+ok("טוקן בן שני חלקים נדחה", !mod.serviceRoleJwt(fakeJwt({ role: "service_role" }, 2)));
+ok("מחרוזת שאינה טוקן נדחית", !mod.serviceRoleJwt("sb_secret_not_a_jwt"));
+ok("ריק נדחה", !mod.serviceRoleJwt(""));
+ok("גוף שאינו JSON נדחה", !mod.serviceRoleJwt("aaa.bbb.ccc"));
+
 /* ---------- 3. מה שרואים על המסך של הטלפון ---------- */
 
 console.log("הטקסט של ההתראה");
