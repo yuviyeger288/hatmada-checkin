@@ -252,24 +252,17 @@
         say(perm === "denied" ? "denied" : "dismissed");
         return;
       }
+      var step = "רישום האפליקציה";
       return readySW()
-        .then(subscribe)
-        .then(function (sub) { return save(sub, code); })
+        .then(function (reg) { step = "יצירת המנוי"; return subscribe(reg); })
+        .then(function (sub) { step = "שמירה בשרת"; return save(sub, code); })
         .then(function () {
           busy(false);
           showButton(false);
           say("on");
         })
-        .catch(function () {
-          busy(false);
-          showButton(true);
-          say("failed");
-        });
-    }).catch(function () {
-      busy(false);
-      showButton(true);
-      say("failed");
-    });
+        .catch(function (e) { stuck(step, e); });
+    }).catch(function (e) { stuck("בקשת ההרשאה", e); });
   }
 
   /* ---------- מצב הכפתור בטעינה ---------- */
@@ -287,27 +280,51 @@
      עכשיו: אם אין מנוי — יוצרים אותו. ההרשאה כבר ניתנה, ולכן subscribe
      לא ישאל שום דבר. ואם גם זה נכשל, הכפתור חוזר ונאמר שזה נכשל,
      במקום להבטיח הבטחה ריקה. */
+  /* ---------- כשזה נתקע, להגיד איפה ----------
+
+     שלושה גבולות שונים יכולים להיכשל כאן: רישום ה-service worker,
+     יצירת המנוי בדפדפן, והשמירה בשרת. עד עכשיו שלושתם נבלעו ב-catch
+     אחד שאמר "ההרשאה אושרה, אבל השמירה לא עברה" — נוסח שמאשים את
+     השרת, ושלח אותנו לחפש שם יותר מפעם אחת בזמן שהשרת היה תקין.
+
+     עכשיו המסך אומר באיזה שלב זה נעצר ומה הדפדפן אמר. שם השגיאה הוא
+     החלק השימושי: NotAllowedError, AbortError ו-InvalidStateError הם
+     שלוש תקלות שונות לגמרי עם שלושה פתרונות שונים. */
+  function stuck(step, err) {
+    var name = "";
+    try { name = String((err && (err.name || err.message)) || ""); } catch (e) {}
+    var box = el("push-msg");
+    if (box) {
+      box.textContent = "ההפעלה נעצרה בשלב " + step + (name ? " — " + name : "") + ".";
+      box.hidden = false;
+    }
+    showButton(true);
+    busy(false);
+    told();
+  }
+
+  /* מביא את המכשיר למצב רשום, ומדווח באיזה שלב נעצר אם לא הצליח.
+     step מתעדכן לפני כל גבול, כדי ש-catch אחד ידע מה נכשל. */
   function ensure() {
     var code = clientCode();
     if (!code || !vapidKey()) return;
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
 
+    var step = "רישום האפליקציה";
     readySW()
       .then(function (reg) {
+        step = "יצירת המנוי";
         return reg.pushManager.getSubscription().then(function (sub) {
-          return sub || reg.pushManager.subscribe({
+          if (sub) return sub;
+          return reg.pushManager.subscribe({
             userVisibleOnly: true,
             applicationServerKey: b64ToBytes(vapidKey())
           });
         });
       })
-      .then(function (sub) { return save(sub, code); })
+      .then(function (sub) { step = "שמירה בשרת"; return save(sub, code); })
       .then(function () { say("on"); })
-      .catch(function () {
-        showButton(true);
-        busy(false);
-        say("failed");
-      });
+      .catch(function (e) { stuck(step, e); });
   }
 
   function render() {
