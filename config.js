@@ -10,7 +10,7 @@
 window.CONFIG = {
   SUPABASE_URL: "https://kzwmerqvzxfbkpslriud.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_4V5e3TlLzrWet8JI5OepCg_w4zAbS61",
-  VAPID_PUBLIC_KEY: "",
+  VAPID_PUBLIC_KEY: "BK-dW--6AzFlJlnZSHjedGgkCIMle9gOUv1LyQIbIW_zYtkCZjap1LNtfZdW9gZRnLm57aDGEt9Hv4viSuvn2Cc",
 
   // קישורים שהלקוח רואה בתוך המשימות. ריק = הקישור פשוט לא מוצג.
   LINKS: {
