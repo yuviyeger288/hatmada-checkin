@@ -10,6 +10,12 @@
   var KEY_BOARD   = "bh.board";
   var KEY_ANSWERS = "bh.answers";
 
+  /* "יצאתי בכוונה". האייקון שבמסך הבית נשמר עם הכתובת שממנה הוסיפו
+     אותו, ואם היה בה ?c= הוא נושא אותה לנצח — כך שכל פתיחה מחדש
+     מחברת שוב את אותו לקוח, גם אחרי יציאה מהחשבון. הדגל הזה הוא מה
+     שמבדיל בין קישור שנפתח עכשיו לבין שארית באייקון. */
+  var KEY_OUT     = "bh.out";
+
   /* האחסון המקומי נפרד לכל קוד לקוח. בלי זה מכשיר אחד שפתח שני קודים
      מערבב ביניהם — ומה שלקוח אחד כתב מופיע אצל אחר. */
   function mine(base) { return base + "." + (state.code || "-"); }
@@ -209,19 +215,8 @@
 
     signIn(user, pass)
       .then(function (sess) {
-        var token = sess.access_token;
         el("login-pass").value = "";
-        return asUser("app_my_code", token).then(function (code) {
-          // מלווה שנכנס כאן אין לו מסלול, ולכן הוא הולך לניהול ולא
-          // מקבל "סיסמה שגויה". השאלה היא "האם אתה מלווה" ולא "האם
-          // אתה מנהל", כך שגם מלווה רגיל נכנס — ו-RLS היא שמגבילה
-          // אותו ללקוחות שלו בלבד.
-          if (!code) return asUser("me_coach_id", token).then(function (coach) {
-            if (!coach) throw new Error("no-client");
-            openAdmin(sess);
-          });
-          tryCode(String(code));
-        });
+        return enterWithSession(sess);
       })
       .catch(function (e) {
         el("login-pass").value = "";
@@ -254,6 +249,7 @@
         state.code = code;
         state.client = rows[0];
         lsSet(KEY_CODE, code);
+        lsDel(KEY_OUT);          // קוד שנכנס עכשיו הוא בקשה, לא שארית
         pinCodeToUrl(code);
         return loadCheckins().then(loadTasks).then(loadBoard).then(loadAnswers)
           .then(loadReminders).then(start);
@@ -559,6 +555,12 @@
       lsDel(KEY_CODE);
       lsDel(board);
       lsDel(answers);
+      /* גם הטוקן וגם דגל היציאה. בלי הטוקן יציאה הייתה מחזירה את
+         אותו חשבון בפתיחה הבאה דרך נתיב הכניסה, ובלי הדגל דרך
+         ה-?c= שנצרב באייקון — שתי דרכים חזרה לאותו מקום. */
+      lsDel(KEY_REFRESH);
+      session.token = null;
+      lsSet(KEY_OUT, "1");
       try { document.cookie = "bhc=;path=/;max-age=0;samesite=lax"; } catch (e) {}
       try { history.replaceState(null, "", location.pathname); } catch (e) {}
       state.code = null;
@@ -3033,9 +3035,28 @@
   function openAdmin(sess) {
     session.token = sess.access_token;
     if (sess.refresh_token) lsSet(KEY_REFRESH, sess.refresh_token);
+    lsDel(KEY_OUT);
     el("admin-who").textContent = "ניהול";
     show("admin");
     renderAdmin();
+  }
+
+  /* מה עושים עם טוקן של מי שמחובר: לקוח הולך למסלול שלו, מלווה
+     לניהול. אותה שאלה בדיוק נשאלת בכפתור הכניסה וגם בפתיחת
+     האפליקציה, ולכן היא יושבת כאן פעם אחת — שני עותקים שלה היו
+     נפרדים זה מזה בתיקון הראשון שיגע רק באחד מהם. */
+  function enterWithSession(sess) {
+    var token = sess.access_token;
+    return asUser("app_my_code", token).then(function (code) {
+      if (code) { lsDel(KEY_OUT); tryCode(String(code)); return; }
+      // מלווה אין לו מסלול, ולכן הוא הולך לניהול ולא מקבל "סיסמה
+      // שגויה". השאלה היא "האם אתה מלווה" ולא "האם אתה מנהל", כך
+      // שגם מלווה רגיל נכנס — ו-RLS מגבילה אותו ללקוחות שלו בלבד.
+      return asUser("me_coach_id", token).then(function (coach) {
+        if (!coach) throw new Error("no-client");
+        openAdmin(sess);
+      });
+    });
   }
 
   /* הטוקן של Supabase פג אחרי שעה, ולכן מה שנשמר הוא טוקן הרענון.
@@ -3060,6 +3081,7 @@
     if (!window.confirm("לצאת מהניהול? כדי לחזור תצטרך שם משתמש וסיסמה.")) return;
     session.token = null;
     lsDel(KEY_REFRESH);
+    lsSet(KEY_OUT, "1");     // שה-?c= שבאייקון לא יחבר לקוח במקום הניהול
     el("admin-list").innerHTML = "";
     openLogin();
   });
@@ -3067,23 +3089,34 @@
   function boot() {
     lsDel(KEY_BOARD); lsDel(KEY_ANSWERS);   // שאריות מלפני ההפרדה לפי קוד
 
-    var code = (initialParams.get("c") || lsGet(KEY_CODE) || codeFromCookie() || "").trim().toLowerCase();
+    // ?c= נספר רק כשלא יצאו מהחשבון בכוונה. אחרי יציאה הוא שארית
+    // שנצרבה באייקון ולא בקשה של מי שפותח עכשיו.
+    var fromUrl = lsGet(KEY_OUT) ? "" : (initialParams.get("c") || "");
+    var code = (fromUrl || lsGet(KEY_CODE) || codeFromCookie() || "").trim().toLowerCase();
+
+    /* כניסה מפורשת מנצחת כל קוד שמור, וזה הפוך מהסדר שהיה כאן.
+       בסדר הקודם מי שנכנס עם שם משתמש וסיסמה נחת בכל פתיחה מחדש
+       במסלול של הלקוח שהקוד שלו שמור במכשיר — כלומר הכניסה שלו
+       נבלעה. מי שאין לו טוקן לא מושפע: הוא ממשיך בקוד כמו קודם. */
+    var rt = lsGet(KEY_REFRESH);
+    if (rt) {
+      show("loading");
+      refreshSession(rt)
+        .then(enterWithSession)
+        .catch(function () {
+          // טוקן שפג או משתמש שאינו מחובר למסלול — נופלים אחורה
+          // לקוד השמור, ורק אם גם הוא אין מגיעים למסך הכניסה.
+          lsDel(KEY_REFRESH);
+          if (code) { flushPending().then(function () { tryCode(code); }); return; }
+          openLogin();
+        });
+      return;
+    }
+
     // מי שאין לו קוד שמור מגיע למסך הכניסה, ולא למסך הקוד. מהיום
     // לקוח חדש מקבל שם משתמש, והקוד נשאר כמוצא אחורי מאחורי כפתור.
     if (code) { flushPending().then(function () { tryCode(code); }); return; }
-
-    // אין קוד שמור, אבל אולי יש כאן מלווה שנשאר מחובר מהפעם הקודמת.
-    var rt = lsGet(KEY_REFRESH);
-    if (!rt) { openLogin(); return; }
-    show("loading");
-    refreshSession(rt)
-      .then(function (sess) {
-        return asUser("me_coach_id", sess.access_token).then(function (coach) {
-          if (!coach) throw new Error("not-coach");
-          openAdmin(sess);
-        });
-      })
-      .catch(function () { lsDel(KEY_REFRESH); openLogin(); });
+    openLogin();
   }
 
   if ("serviceWorker" in navigator) {
