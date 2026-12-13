@@ -22,7 +22,7 @@
 
   var el = function (id) { return document.getElementById(id); };
   var screens = ["welcome", "gate", "login", "admin", "home", "days", "q1", "q2", "q3",
-                 "tasks", "tools", "board", "loop", "stack", "env", "bundle", "twomin",
+                 "tasks", "tools", "board", "loop", "stack", "env", "bundle", "twomin", "track",
                  "rem", "deck", "loading"];
 
   var STEP = { q1: 1, q2: 2, q3: 3 };
@@ -891,7 +891,8 @@
 
   function setBackLabels() {
     var txt = "← " + backLabel();
-    ["board-back", "loop-back", "stack-back", "env-back"].forEach(function (id) {
+    ["board-back", "loop-back", "stack-back", "env-back",
+     "bundle-back", "twomin-back", "track-back"].forEach(function (id) {
       var b = el(id);
       if (b) b.textContent = txt;
     });
@@ -916,8 +917,13 @@
     { name: "שיחה 2",  video: null,     deck: null,    tasks: ["board"] },
     { name: "שיעור 2", video: "video2", deck: "deck2", tasks: ["stack", "env"] },
     { name: "שיעור 3", video: "video3", deck: "deck3", tasks: ["bundle"] },
-    { name: "שיעור 4", video: "video4", deck: "deck4", tasks: ["twomin"] }
+    { name: "שיעור 4", video: "video4", deck: "deck4", tasks: ["twomin"] },
+    { name: "שיעור 5", video: "video5", deck: "deck5", tasks: ["track"] }
   ];
+
+  // כל המפתחות, לפי הסדר. רשימה אחת, כדי שמשימה חדשה לא תיפתח בשיעורים
+  // ותישכח בכלים.
+  var TASK_KEYS = ["loop", "board", "stack", "env", "bundle", "twomin", "track"];
 
   function cardFor(key) {
     if (key === "loop")  return loopCard();
@@ -925,7 +931,8 @@
     if (key === "stack") return stackCard();
     if (key === "env")    return envCard();
     if (key === "bundle") return bundleCard();
-    return twominCard();
+    if (key === "twomin") return twominCard();
+    return trackCard();
   }
 
   function lessonLinks(lesson) {
@@ -962,7 +969,7 @@
   function renderTasks() {
     taskFrom = "tasks";
     setBackLabels();
-    var any = ["loop", "board", "stack", "env", "bundle", "twomin"].some(taskOpen);
+    var any = TASK_KEYS.some(taskOpen);
     el("tasks-title").textContent = any ? "המסלול שלך" : "השיעור הראשון ייפתח בקרוב";
 
     var list = el("task-list");
@@ -994,7 +1001,7 @@
   function renderTools() {
     taskFrom = "tools";
     setBackLabels();
-    var open = ["loop", "board", "stack", "env", "bundle", "twomin"].filter(taskOpen);
+    var open = TASK_KEYS.filter(taskOpen);
     el("tools-title").textContent = open.length ? "מה שבנית" : "כאן יישב מה שתבנה";
 
     var list = el("tools-list");
@@ -1080,6 +1087,26 @@
     return taskCard({ open: true, title: "סרטון 4: שיהיה קל", tag: "לא התחיל",
                       note: "הפעולה שמתחילה את האימון, ואז הגרסאות מהקל לקשה.",
                       onOpen: openTwomin });
+  }
+
+  function trackCard() {
+    var title = "סרטון 5: שיהיה מספק";
+    if (!taskOpen("track")) {
+      return taskCard({ open: false, title: title, tag: "נעול", note: "תיפתח בהמשך." });
+    }
+    var a = answers.track || { data: {}, done: false };
+    var after = String((a.data && a.data.after) || "").trim();
+
+    if (a.done) {
+      return taskCard({ open: true, title: title, tag: "הושלם", tagClass: "ok",
+                        note: "אחרי ש" + after + ", אני מדווח.", onOpen: openTrack });
+    }
+    if (after) {
+      return taskCard({ open: true, title: title, tag: "באמצע", tagClass: "mid",
+                        note: "יש משפט. אפשר לסיים.", onOpen: openTrack });
+    }
+    return taskCard({ open: true, title: title, tag: "לא התחיל",
+                      note: "משפט אחד: אחרי ש..., אני מדווח.", onOpen: openTrack });
   }
 
   function bundleCard() {
@@ -1598,6 +1625,7 @@
   el("deck-back").addEventListener("click", function () {
     // מצגת שנפתחה מרמת השיעור חוזרת לשיעורים, לא לתוך התרגיל.
     if (deckReturn === "tasks") { renderTasks(); show("tasks"); return; }
+    if (deckReturn === "track") { show("track"); renderTrack(); return; }
     if (deckReturn === "twomin") { show("twomin"); renderTwomin(); return; }
     if (deckReturn === "bundle") { show("bundle"); renderBundle(); return; }
     if (deckReturn === "stack") { show("stack"); renderStack(); return; }
@@ -2153,6 +2181,102 @@
     backToList();
   });
 
+  /* ================= משימה 7 · סרטון 5: שיהיה מספק =================
+     משפט אחד, ״אחרי ש..., אני מדווח באפליקציה״. זאת הנוסחה של צימוד
+     הרגלים שהסרטון מציע כדי להקל על הרגל המעקב, והחצי השני שלה קבוע —
+     ולכן יש רק שדה אחד. יובל בסרטון: ״המשימה קצרה מאוד״.
+
+     החלק השני שהיה בתסריט, ״ואם פספסת, מה האימון הבא?״, עבר למשימה של
+     שיחה 5 יחד עם כל החלק על הפספוסים (יובל, 13-12), ולכן הוא לא כאן. */
+
+  var trackIntro = false;
+  var trackTimer = null;
+
+  function trackData() {
+    if (!answers.track) answers.track = { data: {}, done: false };
+    if (!answers.track.data) answers.track.data = {};
+    if (typeof answers.track.data.after !== "string") answers.track.data.after = "";
+    return answers.track;
+  }
+
+  function saveTrack(done) {
+    var a = trackData();
+    a.data.after = el("track-after").value.trim();
+    if (typeof done === "boolean") a.done = done;
+    lsSet(mine(KEY_ANSWERS), JSON.stringify(answers));
+    if (trackTimer) clearTimeout(trackTimer);
+    trackTimer = setTimeout(function () {
+      rpc("app_save_answer", {
+        p_code: state.code, p_task: "track", p_data: a.data, p_done: a.done
+      })
+        .then(function () { el("track-offline").hidden = true; })
+        .catch(function () { el("track-offline").hidden = false; });
+    }, 600);
+  }
+
+  function renderTrackNote() {
+    var a = trackData();
+    var has = !!String(el("track-after").value || "").trim();
+    el("track-note").textContent = a.done
+      ? "נשלח למלווה."
+      : has ? "זה כל המשימה. אפשר לסיים."
+      : "משפט אחד, ואפשר לסיים.";
+    var btn = el("track-done");
+    btn.textContent = a.done ? "חזרה " + backLabel() : "סיימתי";
+    btn.disabled = !a.done && !has;
+  }
+
+  function renderTrack() {
+    setDeck5Links();
+    el("track-intro").hidden = !trackIntro;
+    el("track-form").hidden = trackIntro;
+    if (trackIntro) return;
+    el("track-after").value = trackData().data.after || "";
+    renderTrackNote();
+  }
+
+  function openTrack() {
+    trackIntro = !String(trackData().data.after || "").trim();
+    show("track");
+    renderTrack();
+  }
+
+  function setDeck5Links() {
+    var L = (window.CONFIG && window.CONFIG.LINKS) || {};
+    [["lnk-video5", L.video5, true], ["lnk-deck5", L.deck5, false]].forEach(function (pair) {
+      Array.prototype.slice.call(document.querySelectorAll("." + pair[0])).forEach(function (a) {
+        if (pair[1]) { a.href = pair[1]; a.hidden = false; }
+        else { a.removeAttribute("href"); a.hidden = true; }
+        if (pair[2]) a.setAttribute("target", "_blank");
+        else a.onclick = function () {
+          openDeck(pair[1], "שבוע 5 · שיהיה מספק", "track");
+        };
+      });
+    });
+  }
+
+  el("track-after").addEventListener("input", function () {
+    saveTrack();
+    renderTrackNote();
+  });
+
+  el("track-start").addEventListener("click", function () {
+    trackIntro = false;
+    renderTrack();
+    el("track-after").focus();
+  });
+
+  el("track-done").addEventListener("click", function () {
+    var a = trackData();
+    if (a.done) { backToList(); return; }
+    saveTrack(true);
+    renderTrack();
+  });
+
+  el("track-back").addEventListener("click", function () {
+    backToList();
+  });
+
   /* ================= משימה 4 · עיצוב הסביבה =================
      שני שדות עיקריים ולא רשימה: הסרטון מבקש גירוי אחד להוסיף ואחד
      להוריד. השדה השלישי, על מקום שמשמש לשני דברים, הוא רשות. */
@@ -2619,7 +2743,8 @@
     stack:  "צימוד הרגלים",
     env:    "עיצוב הסביבה",
     bundle: "סרטון 3: חשק — שיהיה אטרקטיבי",
-    twomin: "סרטון 4: שיהיה קל"
+    twomin: "סרטון 4: שיהיה קל",
+    track:  "סרטון 5: שיהיה מספק"
   };
 
   var A_LOOP_Q = [
@@ -2748,6 +2873,16 @@
     return box;
   }
 
+  /* המשפט מורכב בחזרה כמו שהלקוח רואה אותו, כמו בצימוד ההרגלים. */
+  function aTrackBlock(row) {
+    var box = node("div", "a-row");
+    box.appendChild(aTaskHead(A_TASK_NAME.track, row && row.done));
+    var after = String((((row && row.data) || {}).after) || "").trim();
+    if (!after) return aUntouched(box);
+    box.appendChild(node("p", "a-said", "אחרי ש" + after + ", אני מדווח באפליקציה"));
+    return box;
+  }
+
   function aTasks(box, answers, board) {
     box.innerHTML = "";
     var by = {};
@@ -2757,6 +2892,7 @@
     box.appendChild(aEnvBlock(by.env));
     box.appendChild(aBundleBlock(by.bundle));
     box.appendChild(aTwominBlock(by.twomin));
+    box.appendChild(aTrackBlock(by.track));
     box.appendChild(aBoardBlock(board));
   }
 

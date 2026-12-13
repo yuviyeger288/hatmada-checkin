@@ -38,6 +38,11 @@ window.CONFIG = {
 
     // שבוע 4 — הכלל השלישי, שיהיה קל. המצגת נבנתה מהתמלול, ב-build_deck4.py.
     video4: "https://youtu.be/LhtIRb42jP8",
-    deck4:  "deck-week4.json"
+    deck4:  "deck-week4.json",
+
+    // שבוע 5 — הכלל הרביעי, שיהיה מספק. המצגת נבנתה מהכתוביות המתוקנות
+    // של הסרטון, ב-build_deck5.py.
+    video5: "https://youtu.be/T98WMI5QmuM",
+    deck5:  "deck-week5.json"
   }
 };
