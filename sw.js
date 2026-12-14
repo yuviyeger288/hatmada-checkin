@@ -1,5 +1,5 @@
 /* מטמין את המעטפת בלבד. הנתונים תמיד מהרשת. */
-var CACHE = "bh-shell-v50";
+var CACHE = "bh-shell-v51";
 var SHELL = [
   "./",
   "index.html",
@@ -22,10 +22,31 @@ function fresh(req) {
   return new Request(req, { cache: "reload" });
 }
 
+/* תשובה ריקה אינה תשובה.
+   ב-13-12, בזמן הפריסה, שרת מטמון של GitHub תפס עותק **באורך אפס** של
+   כתובת השורש והגיש אותו עם 200 ועם סוג תוכן תקין. מי שהגיע דרך אותו
+   שרת קיבל דף לבן לגמרי — בלי שגיאה בקונסול, כי מבחינת הדפדפן הכול
+   הצליח — ומי שהגיע דרך שרת אחר ראה אתר תקין. זה נמשך יומיים.
+   אותה תקלה בדיוק פגעה גם ב-deck-week5.json באותה פריסה.
+
+   לכן: 200 ריק נחשב כאן כישלון. הוא לא נכנס למטמון, ואם יש עותק שמור
+   הוא זה שיוגש. בלי שתי השורות האלה מספיק רגע אחד כזה בזמן פריסה כדי
+   שהמטמון של המכשיר יישאר עם דף ריק גם אחרי שהרשת כבר תקינה. */
+function usable(res) {
+  if (!res || !res.ok) return false;
+  var len = res.headers.get("content-length");
+  return !(len !== null && Number(len) === 0);
+}
+
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
     return Promise.all(SHELL.map(function (u) {
-      return fetch(u, { cache: "reload" }).then(function (r) { return c.put(u, r); });
+      return fetch(u, { cache: "reload" }).then(function (r) {
+        // התקנה שנכשלת עדיפה על התקנה שמצליחה עם קובץ ריק: הגרסה
+        // הקודמת ממשיכה להגיש, והדפדפן ינסה להתקין שוב מאוחר יותר.
+        if (!usable(r)) throw new Error("empty " + u);
+        return c.put(u, r);
+      });
     }));
   }).then(function () {
     return self.skipWaiting();
@@ -47,6 +68,13 @@ self.addEventListener("fetch", function (e) {
   e.respondWith(
     fetch(fresh(req))
       .then(function (res) {
+        if (!usable(res)) {
+          // העותק השמור מנצח תשובה ריקה. אם אין עותק, מוטב להחזיר את
+          // מה שהרשת נתנה מאשר כלום — אבל לא לשמור אותו.
+          return caches.match(req, { ignoreSearch: true }).then(function (hit) {
+            return hit || res;
+          });
+        }
         var copy = res.clone();
         caches.open(CACHE).then(function (c) { c.put(req, copy); });
         return res;
