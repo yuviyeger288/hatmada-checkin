@@ -997,4 +997,38 @@ body.has-tabs #app{
 .hab-do.none{border-color:var(--card-border);color:var(--text-dim);cursor:default}
 
 /* קו דק שמפריד בין מה שעוקבים אחריו לבין ההגדרות שמתחת */
-.sep{border:0;border-top:1px solid var(--card-border);margin:8px 0 0;width:100%}
+/* הקו עבה ורחב יותר ממה שהיה, כי שערה אחת בצבע הגבול נקראה כרווח
+   ולא כהפרדה. הוא הדבר היחיד במסך שתפקידו להגיד "מכאן זה כבר לא
+   מעקב", ולכן הוא צריך להיראות. */
+.sep{
+  border:0;
+  border-top:2px solid var(--card-border);
+  margin:18px 0 2px;
+  width:100%;
+}
+
+/* ---------- שלוש דרגות של פעולה ----------
+   מלא = מה שעוד לא עשית · קו מתאר = זמין אבל כבר נעשה · שקט = משני.
+   לפני זה הראשונה והשלישית נראו אותו דבר: שתי שורות אפורות זהות,
+   שאי אפשר היה להבדיל ביניהן ולא היה ברור שאפשר ללחוץ עליהן. */
+.btn.soft{
+  background:var(--card);
+  color:var(--primary-dark);
+  border:1px solid var(--primary);
+  font-size:16px;
+  padding:14px 24px;
+}
+.btn.soft:active{background:var(--card-selected)}
+
+.btn.quiet{
+  background:transparent;
+  color:var(--text-muted);
+  font-weight:600;
+  font-size:15px;
+  padding:10px 8px;
+  text-decoration:underline;
+  text-underline-offset:4px;
+  text-decoration-thickness:1px;
+  text-decoration-color:var(--text-dim);
+}
+.btn.quiet:active{color:var(--primary-dark)}

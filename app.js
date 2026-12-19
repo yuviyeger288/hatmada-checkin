@@ -408,7 +408,8 @@
 
     var btn = el("report-btn");
     btn.textContent = reported ? "לשנות את מה שדיווחתי" : "לדווח על היום";
-    btn.className = reported ? "btn ghost" : "btn";
+    // כבר דיווח: הפעולה נשארת זמינה אבל יורדת דרגה, ולא הופכת לטקסט
+    btn.className = reported ? "btn soft" : "btn";
 
     renderRemList();
     renderHabList();
