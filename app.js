@@ -1115,23 +1115,33 @@
       });
   }
 
-  el("hab-add").addEventListener("click", function () { openHab(null); });
-  el("hab-back").addEventListener("click", function () { habEdit = null; renderHome(false, false); });
-  el("hab-save").addEventListener("click", saveHab);
-  el("hab-del").addEventListener("click", delHab);
+  /* ⚠️ ההאזנות נתלות רק אם האלמנטים באמת בדף, וזה לא זהירות יתר.
+     מכשיר שמחזיק index.html ישן במטמון ומקבל app.js חדש מגיע לכאן
+     בלי הכפתורים — ושגיאה אחת כאן עוצרת את כל הסקריפט, כלומר
+     האפליקציה נתקעת על "רגע…" ולא נפתחת בכלל. זה קרה בבדיקה החיה
+     של 19-12, ולא בתיאוריה. ככה החלק החדש פשוט לא מופיע, והשאר חי.
+     כל בלוק חדש שמוסיפים כאן צריך את אותה עטיפה. */
+  if (el("hab-add") && el("hab-back") && el("hab-save") && el("hab-del") &&
+      el("hab-name") && el("hab-identity")) {
 
-  Array.prototype.forEach.call(document.querySelectorAll(".hab-kind"), function (b) {
-    b.addEventListener("click", function () {
-      if (!habEdit) return;
-      readHab();
-      habEdit.kind = b.getAttribute("data-kind");
-      renderHab();
+    el("hab-add").addEventListener("click", function () { openHab(null); });
+    el("hab-back").addEventListener("click", function () { habEdit = null; renderHome(false, false); });
+    el("hab-save").addEventListener("click", saveHab);
+    el("hab-del").addEventListener("click", delHab);
+
+    Array.prototype.forEach.call(document.querySelectorAll(".hab-kind"), function (b) {
+      b.addEventListener("click", function () {
+        if (!habEdit) return;
+        readHab();
+        habEdit.kind = b.getAttribute("data-kind");
+        renderHab();
+      });
     });
-  });
 
-  ["hab-name", "hab-identity"].forEach(function (id) {
-    el(id).addEventListener("input", renderHabNote);
-  });
+    ["hab-name", "hab-identity"].forEach(function (id) {
+      el(id).addEventListener("input", renderHabNote);
+    });
+  }
 
   /* ================= משימות ================= */
 

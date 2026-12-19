@@ -1,5 +1,5 @@
 /* מטמין את המעטפת בלבד. הנתונים תמיד מהרשת. */
-var CACHE = "bh-shell-v52";
+var CACHE = "bh-shell-v53";
 var SHELL = [
   "./",
   "index.html",
