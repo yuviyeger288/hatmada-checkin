@@ -23,7 +23,7 @@
   var el = function (id) { return document.getElementById(id); };
   var screens = ["welcome", "gate", "login", "admin", "home", "days", "q1", "q2", "q3",
                  "tasks", "tools", "board", "loop", "stack", "env", "bundle", "twomin", "track",
-                 "rem", "deck", "loading"];
+                 "rem", "hab", "deck", "loading"];
 
   var STEP = { q1: 1, q2: 2, q3: 3 };
   var STEPS_TOTAL = 3;
@@ -252,7 +252,7 @@
         lsDel(KEY_OUT);          // קוד שנכנס עכשיו הוא בקשה, לא שארית
         pinCodeToUrl(code);
         return loadCheckins().then(loadTasks).then(loadBoard).then(loadAnswers)
-          .then(loadReminders).then(start);
+          .then(loadReminders).then(loadHabits).then(start);
       })
       .catch(function (err) {
         if (err && err.message === "no-config") {
@@ -411,6 +411,7 @@
     btn.className = reported ? "btn ghost" : "btn";
 
     renderRemList();
+    renderHabList();
     show("home");
   }
 
@@ -861,6 +862,275 @@
 
   ["rem-what", "rem-why", "rem-time"].forEach(function (id) {
     el(id).addEventListener("input", renderRemNote);
+  });
+
+  /* ---------- הרגלים נוספים ----------
+     האימון נשאר הקו שמטפס במסך הבית, ולא נגענו בו. מה שכאן יושב
+     לידו: כל הרגל שורה אחת, מונה חזרות משלו, וסימון יומי אחד.
+
+     **אין כאן "מה היה קשה" ו"מה הכריע"** (יובל, 19-12: "רק לרשום אם
+     בוצע או לא, בלי למה"). הערב חייב להישאר קצר — ברגע שהדיווח מרגיש
+     כמו טופס, מפסיקים לדווח, ואז אין מעקב בכלל. */
+  var HAB_MAX = 3;
+  var habits = [];
+  var habEdit = null;
+
+  function loadHabits() {
+    return rpc("app_get_habits", { p_code: state.code, p_day: today() })
+      .then(function (rows) { habits = Array.isArray(rows) ? rows : []; })
+      .catch(function () { habits = []; });
+  }
+
+  function habDays(h) { return Array.isArray(h.days) ? h.days : []; }
+
+  /* התדירות שבתוכנית כפול שמונה שבועות — אותו כלל כמו הקו של האימון.
+     הרגל של כל יום הוא 56. הרגל של פעמיים בשבוע הוא 16, כלומר אותם
+     שמונה שבועות ולא אותו מספר. */
+  function habTarget(days) {
+    var per = (!days || !days.length || days.length === 7) ? 7 : days.length;
+    return per * 8;
+  }
+
+  function habWhen(h) {
+    var d = habDays(h);
+    return (!d.length || d.length === 7)
+      ? "כל יום"
+      : d.map(function (i) { return DAY_NAMES[i]; }).join(", ");
+  }
+
+  /* יום שההרגל לא תוכנן בו אינו פספוס — הוא פשוט לא יום שלו, ולכן
+     אין בו מה לסמן. בלי זה הלקוח רואה "לא בוצע" בימים שמעולם לא היה
+     אמור לעשות בהם כלום. */
+  function habDueToday(h) {
+    var d = habDays(h);
+    if (!d.length || d.length === 7) return true;
+    return d.indexOf(new Date().getDay()) !== -1;
+  }
+
+  function habIdentityLine(txt) {
+    var t = String(txt || "").trim();
+    if (!t) return "";
+    return t.indexOf("אני ") === 0 ? t : "אני מישהו ש" + t;
+  }
+
+  function habRow(h) {
+    var wrap = document.createElement("div");
+    wrap.className = "rem";
+
+    var main = document.createElement("button");
+    main.className = "rem-main";
+    main.type = "button";
+
+    var add = function (cls, text) {
+      if (!text) return;
+      var sp = document.createElement("span");
+      sp.className = cls;
+      sp.textContent = text;
+      main.appendChild(sp);
+    };
+
+    var target = h.target || habTarget(habDays(h));
+    add("rem-when", (h.done_count || 0) + " מתוך " + target + " · " + habWhen(h));
+    add("rem-what", h.name || "");
+    add("rem-why", habIdentityLine(h.identity));
+    if (h.kind === "stop") add("rem-coach", "הרגל שאתה מוריד");
+
+    main.addEventListener("click", function () { openHab(h.id); });
+    wrap.appendChild(main);
+
+    if (!habDueToday(h)) {
+      var off = document.createElement("span");
+      off.className = "rem-sw";
+      off.textContent = "לא היום";
+      wrap.appendChild(off);
+      wrap.className = "rem off";
+    } else {
+      var done = !!h.done_today;
+      var sw = document.createElement("button");
+      sw.className = "rem-sw";
+      sw.type = "button";
+      sw.setAttribute("aria-pressed", done ? "true" : "false");
+      sw.textContent = done ? "בוצע" : "לסמן";
+      sw.addEventListener("click", function () { markHab(h, sw); });
+      wrap.appendChild(sw);
+    }
+
+    return wrap;
+  }
+
+  function renderHabList() {
+    var host = el("hab-list");
+    if (!host) return;
+
+    host.innerHTML = "";
+    var live = habits.filter(function (h) { return h.active !== false; });
+    live.forEach(function (h) { host.appendChild(habRow(h)); });
+
+    el("hab-empty").hidden = live.length > 0;
+    // התקרה היא במסד. הכפתור נעלם לפניה, כדי שלא תהיה שגיאה במקום הסבר.
+    el("hab-add").hidden = live.length >= HAB_MAX;
+  }
+
+  /* הסימון שולח את היום של המכשיר, כמו הצ'ק-אין. המסד מחזיר את
+     הספירה המעודכנת, ולכן המונה אף פעם לא מתפצל ממה שבאמת רשום. */
+  function markHab(h, sw) {
+    var next = !h.done_today;
+    sw.disabled = true;
+    rpc("app_mark_habit", {
+      p_code: state.code, p_id: h.id, p_day: today(), p_done: next
+    })
+      .then(function (count) {
+        h.done_today = next;
+        if (typeof count === "number") h.done_count = count;
+      })
+      .catch(function () {})
+      .then(function () { sw.disabled = false; renderHabList(); });
+  }
+
+  function habBlank() {
+    return { id: null, name: "", identity: "", kind: "add", days: [] };
+  }
+
+  function openHab(id) {
+    var found = null;
+    habits.forEach(function (h) { if (h.id === id) found = h; });
+
+    habEdit = found
+      ? { id: found.id,
+          name: found.name || "",
+          identity: found.identity || "",
+          kind: found.kind || "add",
+          days: habDays(found).slice() }
+      : habBlank();
+
+    show("hab");
+    renderHab();
+  }
+
+  function readHab() {
+    if (!habEdit) return;
+    habEdit.name     = el("hab-name").value;
+    habEdit.identity = el("hab-identity").value;
+  }
+
+  function renderHabNote() {
+    var name = String(el("hab-name").value || "").trim();
+    el("hab-note").textContent = name ? "" : "צריך לכתוב מה ההרגל.";
+    el("hab-save").disabled = !name;
+  }
+
+  function renderHab() {
+    var h = habEdit;
+    if (!h) return;
+
+    el("hab-eyebrow").textContent = h.id ? "הרגל" : "הרגל חדש";
+    el("hab-name").value     = h.name || "";
+    el("hab-identity").value = h.identity || "";
+    el("hab-del").hidden     = !h.id;
+
+    var host = el("hab-days");
+    host.innerHTML = "";
+    DAY_SHORT.forEach(function (short, i) {
+      var b = document.createElement("button");
+      b.className = "mark";
+      b.type = "button";
+      b.textContent = short;
+      b.setAttribute("aria-label", DAY_NAMES[i]);
+      b.setAttribute("aria-pressed", h.days.indexOf(i) !== -1 ? "true" : "false");
+      b.addEventListener("click", function () {
+        readHab();
+        var at = h.days.indexOf(i);
+        if (at === -1) h.days.push(i); else h.days.splice(at, 1);
+        h.days.sort(function (x, y) { return x - y; });
+        renderHab();
+      });
+      host.appendChild(b);
+    });
+
+    var days = h.days.slice();
+    if (days.length === 7) days = [];
+
+    el("hab-days-note").textContent = days.length
+      ? "ייספר ב" + (days.length === 1 ? "יום " : "ימים ") +
+        days.map(function (i) { return DAY_NAMES[i]; }).join(", ") +
+        ". יום אחר אינו פספוס."
+      : "אם לא תבחר יום, זה הרגל של כל יום.";
+
+    el("hab-goal").textContent = "היעד: " + habTarget(days) + " חזרות — " +
+      (days.length ? days.length + " פעמים בשבוע" : "כל יום") + ", שמונה שבועות.";
+
+    var kinds = document.querySelectorAll(".hab-kind");
+    for (var k = 0; k < kinds.length; k++) {
+      kinds[k].setAttribute("aria-pressed",
+        kinds[k].getAttribute("data-kind") === h.kind ? "true" : "false");
+    }
+
+    renderHabNote();
+  }
+
+  function saveHab() {
+    readHab();
+    var h = habEdit;
+    if (!h) return;
+
+    var name = String(h.name || "").trim();
+    if (!name) { renderHabNote(); return; }
+
+    var days = h.days.slice().sort(function (x, y) { return x - y; });
+    if (days.length === 7) days = [];
+
+    el("hab-save").disabled = true;
+    el("hab-note").textContent = "שומר…";
+
+    rpc("app_save_habit", {
+      p_code:     state.code,
+      p_id:       h.id,
+      p_name:     name,
+      p_identity: String(h.identity || "").trim(),
+      p_kind:     h.kind === "stop" ? "stop" : "add",
+      p_days:     days,
+      p_target:   habTarget(days),
+      p_active:   true
+    })
+      .then(loadHabits)
+      .then(function () { habEdit = null; renderHome(false, false); })
+      .catch(function () {
+        el("hab-save").disabled = false;
+        el("hab-note").textContent = "לא נשמר. תנסה שוב בעוד רגע.";
+      });
+  }
+
+  function delHab() {
+    if (!habEdit || !habEdit.id) return;
+    if (!window.confirm("למחוק את ההרגל? גם הימים שסימנת יימחקו.")) return;
+
+    var btn = el("hab-del");
+    btn.disabled = true;
+    rpc("app_delete_habit", { p_code: state.code, p_id: habEdit.id })
+      .then(loadHabits)
+      .then(function () { btn.disabled = false; habEdit = null; renderHome(false, false); })
+      .catch(function () {
+        btn.disabled = false;
+        el("hab-note").textContent = "לא נמחק. תנסה שוב בעוד רגע.";
+      });
+  }
+
+  el("hab-add").addEventListener("click", function () { openHab(null); });
+  el("hab-back").addEventListener("click", function () { habEdit = null; renderHome(false, false); });
+  el("hab-save").addEventListener("click", saveHab);
+  el("hab-del").addEventListener("click", delHab);
+
+  Array.prototype.forEach.call(document.querySelectorAll(".hab-kind"), function (b) {
+    b.addEventListener("click", function () {
+      if (!habEdit) return;
+      readHab();
+      habEdit.kind = b.getAttribute("data-kind");
+      renderHab();
+    });
+  });
+
+  ["hab-name", "hab-identity"].forEach(function (id) {
+    el(id).addEventListener("input", renderHabNote);
   });
 
   /* ================= משימות ================= */

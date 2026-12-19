@@ -167,6 +167,17 @@
       <button id="push-btn" class="btn ghost" type="button" hidden>להפעיל התראות</button>
       <p id="push-msg" class="msg center" hidden></p>
 
+      <!-- ההרגלים הנוספים. הם יושבים ליד האימון ולא במקומו: האימון
+           נשאר הקו שמטפס למעלה, וכאן כל הרגל מקבל שורה, מונה חזרות
+           משלו, וסימון יומי אחד. בלי "מה היה קשה" ובלי "מה הכריע" —
+           הערב חייב להישאר קצר, אחרת מפסיקים לדווח. -->
+      <div class="rem-block">
+        <p class="rule">ההרגלים שלי</p>
+        <div id="hab-list" class="rem-list"></div>
+        <p id="hab-empty" class="sub center" hidden>עוד אין הרגל במעקב. אפשר להוסיף אחד ולסמן כל פעם שהוא קרה.</p>
+        <button id="hab-add" class="lnk" type="button">+ הרגל חדש</button>
+      </div>
+
       <!-- התזכורות. הרשימה כאן ולא בטאב רביעי: שלושה טאבים זה מה
            שהסרגל מחזיק. לחיצה על שורה פותחת את מסך העריכה, והמתג
            שבצד מכבה ומדליק בלי לפתוח אותו. -->
@@ -604,6 +615,46 @@
       <p id="rem-note" class="sub center"></p>
       <button id="rem-save" class="btn">לשמור</button>
       <button id="rem-del" class="linkout" type="button" hidden>למחוק את התזכורת</button>
+    </section>
+
+    <!-- הרגל חדש. מתחילים מהזהות ולא מההרגל: ההרגל הוא מה שמחזק
+         אותה, ולכן הוא נשאל אחריה. אותו סדר כמו בתרגיל בשיחה. -->
+    <section id="hab" class="screen top" hidden>
+      <button id="hab-back" class="back" type="button">← לדרך שלך</button>
+
+      <p class="eyebrow" id="hab-eyebrow">הרגל חדש</p>
+      <h1 class="title">מי אתה רוצה להיות</h1>
+
+      <div class="q">
+        <p class="q-head"><b>אני מישהו ש...</b> · רשות</p>
+        <input id="hab-identity" class="field" type="text" maxlength="90" placeholder="מתאמן גם כשאין כוח">
+        <p class="sub">זאת הליבה. ההרגל שתבחר עכשיו הוא מה שמחזק אותה.</p>
+      </div>
+
+      <div class="q">
+        <p class="q-head"><b>מה ההרגל</b></p>
+        <input id="hab-name" class="field" type="text" maxlength="60" placeholder="לקרוא עשר דקות לפני השינה">
+        <p class="sub">בדיוק מה עושים, ולא ״להיות יותר בכושר״.</p>
+      </div>
+
+      <div class="q">
+        <p class="q-head"><b>אילו ימים</b></p>
+        <div id="hab-days" class="marks rem-days"></div>
+        <p id="hab-days-note" class="sub">אם לא תבחר יום, זה הרגל של כל יום.</p>
+      </div>
+
+      <div class="q">
+        <p class="q-head"><b>מה אתה עושה איתו</b></p>
+        <div class="choices">
+          <button class="choice hab-kind" type="button" data-kind="add" aria-pressed="true">בונה אותו</button>
+          <button class="choice hab-kind" type="button" data-kind="stop" aria-pressed="false">מוריד אותו</button>
+        </div>
+      </div>
+
+      <p id="hab-goal" class="rule center"></p>
+      <p id="hab-note" class="sub center"></p>
+      <button id="hab-save" class="btn">לשמור</button>
+      <button id="hab-del" class="linkout" type="button" hidden>למחוק את ההרגל</button>
     </section>
 
     <section id="deck" class="screen top" hidden>
