@@ -937,3 +937,64 @@ body.has-tabs #app{
   border-top:1px solid var(--card-border);
 }
 .a-remform .field{font-size:16px;padding:10px 12px}
+
+/* ---------- כרטיס הרגל ----------
+   אותה משפחה של כרטיס האימון, בגוון חם ובצורה שטוחה: האימון הוא קו
+   שמטפס אל יעד, והרגל נוסף הוא פס שמתמלא עד מספר החזרות. אותו דבר
+   בשתי שפות, ולכן אפשר להבדיל ביניהם במבט. */
+
+.hab-cards{display:flex;flex-direction:column;gap:12px}
+.hab-cards:empty{display:none}
+
+.card.habit{
+  background:var(--card-selected);
+  align-items:stretch;
+  gap:12px;
+  padding:18px 20px;
+}
+
+/* הכותרת היא כפתור: לחיצה פותחת את מסך העריכה */
+.hab-open{
+  display:flex;flex-direction:column;gap:3px;
+  font:inherit;text-align:right;color:inherit;
+  background:none;border:0;padding:0;cursor:pointer;width:100%;
+}
+.hab-id{font-size:14px;font-weight:700;color:var(--primary-dark)}
+.hab-name{font-size:19px;font-weight:800;line-height:1.3;color:var(--text)}
+
+.hab-bar{
+  height:12px;
+  background:var(--background);
+  border:1px solid var(--card-border);
+  border-radius:var(--r-full);
+  overflow:hidden;
+}
+.hab-bar i{
+  display:block;height:100%;width:0;
+  background:var(--primary);
+  border-radius:var(--r-full);
+  transition:width .4s ease;
+}
+
+.hab-foot{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.hab-count{margin:0;font-size:14px;font-weight:700;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.hab-count b{font-size:22px;font-weight:800;color:var(--text)}
+.hab-when{margin:0;font-size:13px;font-weight:600;color:var(--text-dim)}
+
+/* הפעולה בתוך הכרטיס שהיא פועלת עליו. ככה נשאר במסך כפתור ראשי
+   אחד — הדיווח על האימון — וכל השאר שייך למשהו. */
+.hab-do{
+  font:inherit;font-size:16px;font-weight:700;
+  width:100%;padding:12px;
+  border-radius:var(--r-md);
+  border:1px solid var(--primary);
+  background:transparent;
+  color:var(--primary-dark);
+  cursor:pointer;
+}
+.hab-do[aria-pressed="true"]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.hab-do[disabled]{opacity:.5}
+.hab-do.none{border-color:var(--card-border);color:var(--text-dim);cursor:default}
+
+/* קו דק שמפריד בין מה שעוקבים אחריו לבין ההגדרות שמתחת */
+.sep{border:0;border-top:1px solid var(--card-border);margin:8px 0 0;width:100%}

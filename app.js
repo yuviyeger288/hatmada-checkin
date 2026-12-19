@@ -907,55 +907,95 @@
     return d.indexOf(new Date().getDay()) !== -1;
   }
 
+  /* ⚠️ מוצג בדיוק כמו שנכתב, בלי להוסיף פתיח.
+     בגרסה הראשונה השדה ביקש את ההמשך ("אני מישהו ש...") והקוד הדביק
+     את הפתיח בעצמו — ומי שהקליד את ה-ש׳ קיבל "אני מישהו ששמאמין".
+     אי אפשר לנחש: ב"שומר" ה-ש׳ היא חלק מהמילה, וב"שמאמין" היא לא.
+     לכן השדה נפתח עם "אני מישהו ש" כבר בתוכו, והלקוח ממשיך אותו. */
+  var HAB_ID_LEAD = "אני מישהו ש";
+
   function habIdentityLine(txt) {
-    var t = String(txt || "").trim();
-    if (!t) return "";
-    return t.indexOf("אני ") === 0 ? t : "אני מישהו ש" + t;
+    return String(txt || "").trim();
   }
 
-  function habRow(h) {
-    var wrap = document.createElement("div");
-    wrap.className = "rem";
+  // פתיח שנשאר לבדו אינו תשובה, והוא נשמר כריק
+  function habIdentityClean(txt) {
+    var t = String(txt || "").trim();
+    return (t === HAB_ID_LEAD || t === HAB_ID_LEAD.trim() || t === "אני מישהו") ? "" : t;
+  }
 
-    var main = document.createElement("button");
-    main.className = "rem-main";
-    main.type = "button";
-
-    var add = function (cls, text) {
-      if (!text) return;
-      var sp = document.createElement("span");
-      sp.className = cls;
-      sp.textContent = text;
-      main.appendChild(sp);
-    };
-
+  function habCard(h) {
     var target = h.target || habTarget(habDays(h));
-    add("rem-when", (h.done_count || 0) + " מתוך " + target + " · " + habWhen(h));
-    add("rem-what", h.name || "");
-    add("rem-why", habIdentityLine(h.identity));
-    if (h.kind === "stop") add("rem-coach", "הרגל שאתה מוריד");
+    var done   = h.done_count || 0;
+    var pct    = target ? Math.min(100, Math.round(done / target * 100)) : 0;
 
-    main.addEventListener("click", function () { openHab(h.id); });
-    wrap.appendChild(main);
+    var card = document.createElement("div");
+    card.className = "card habit";
 
-    if (!habDueToday(h)) {
-      var off = document.createElement("span");
-      off.className = "rem-sw";
-      off.textContent = "לא היום";
-      wrap.appendChild(off);
-      wrap.className = "rem off";
-    } else {
-      var done = !!h.done_today;
-      var sw = document.createElement("button");
-      sw.className = "rem-sw";
-      sw.type = "button";
-      sw.setAttribute("aria-pressed", done ? "true" : "false");
-      sw.textContent = done ? "בוצע" : "לסמן";
-      sw.addEventListener("click", function () { markHab(h, sw); });
-      wrap.appendChild(sw);
+    var open = document.createElement("button");
+    open.className = "hab-open";
+    open.type = "button";
+
+    var idLine = habIdentityLine(h.identity);
+    if (idLine) {
+      var idEl = document.createElement("span");
+      idEl.className = "hab-id";
+      idEl.textContent = idLine;
+      open.appendChild(idEl);
     }
 
-    return wrap;
+    var nameEl = document.createElement("span");
+    nameEl.className = "hab-name";
+    nameEl.textContent = h.name || "";
+    open.appendChild(nameEl);
+
+    open.addEventListener("click", function () { openHab(h.id); });
+    card.appendChild(open);
+
+    var bar = document.createElement("div");
+    bar.className = "hab-bar";
+    var fill = document.createElement("i");
+    fill.style.width = pct + "%";
+    bar.appendChild(fill);
+    card.appendChild(bar);
+
+    var foot = document.createElement("div");
+    foot.className = "hab-foot";
+
+    var count = document.createElement("p");
+    count.className = "hab-count";
+    var big = document.createElement("b");
+    big.textContent = String(done);
+    count.appendChild(big);
+    count.appendChild(document.createTextNode(" מתוך " + target));
+    foot.appendChild(count);
+
+    var when = document.createElement("p");
+    when.className = "hab-when";
+    when.textContent = (h.kind === "stop" ? "מוריד · " : "") + habWhen(h);
+    foot.appendChild(when);
+
+    card.appendChild(foot);
+
+    var act = document.createElement("button");
+    act.type = "button";
+
+    if (!habDueToday(h)) {
+      act.className = "hab-do none";
+      act.disabled = true;
+      act.textContent = "לא יום של ההרגל הזה";
+    } else {
+      var isDone = !!h.done_today;
+      act.className = "hab-do";
+      act.setAttribute("aria-pressed", isDone ? "true" : "false");
+      act.textContent = isDone
+        ? "בוצע היום"
+        : (h.kind === "stop" ? "עמדתי בזה היום" : "לסמן שביצעתי היום");
+      act.addEventListener("click", function () { markHab(h, act); });
+    }
+
+    card.appendChild(act);
+    return card;
   }
 
   function renderHabList() {
@@ -964,7 +1004,7 @@
 
     host.innerHTML = "";
     var live = habits.filter(function (h) { return h.active !== false; });
-    live.forEach(function (h) { host.appendChild(habRow(h)); });
+    live.forEach(function (h) { host.appendChild(habCard(h)); });
 
     el("hab-empty").hidden = live.length > 0;
     // התקרה היא במסד. הכפתור נעלם לפניה, כדי שלא תהיה שגיאה במקום הסבר.
@@ -988,7 +1028,7 @@
   }
 
   function habBlank() {
-    return { id: null, name: "", identity: "", kind: "add", days: [] };
+    return { id: null, name: "", identity: HAB_ID_LEAD, kind: "add", days: [] };
   }
 
   function openHab(id) {
@@ -1086,7 +1126,7 @@
       p_code:     state.code,
       p_id:       h.id,
       p_name:     name,
-      p_identity: String(h.identity || "").trim(),
+      p_identity: habIdentityClean(h.identity),
       p_kind:     h.kind === "stop" ? "stop" : "add",
       p_days:     days,
       p_target:   habTarget(days),

@@ -161,28 +161,31 @@
       <button id="report-btn" class="btn">לדווח על היום</button>
       <button id="days-btn" class="btn ghost" type="button">לדווח על יום אחר</button>
 
-      <!-- ההתראות. ההסבר נקרא לפני הלחיצה, כי באייפון סירוב אחד
+      <!-- ההרגלים הנוספים, כרטיס לכל אחד. הם יושבים ליד האימון ולא
+           במקומו: האימון הוא הקו שמטפס, והרגל נוסף הוא פס שמתמלא.
+           **שתי צורות לשני דברים** — בגרסה הראשונה הם קיבלו את
+           העיצוב של התזכורות ואי אפשר היה להבדיל ביניהם.
+
+           הפעולה יושבת בתוך הכרטיס שהיא פועלת עליו, וכך נשאר במסך
+           כפתור ראשי אחד בלבד — הדיווח על האימון. -->
+      <div id="hab-list" class="hab-cards"></div>
+      <p id="hab-empty" class="sub center" hidden>עוד אין הרגל במעקב. אפשר להוסיף אחד ולסמן כל פעם שהוא קרה.</p>
+      <button id="hab-add" class="lnk" type="button">+ הרגל חדש</button>
+
+      <!-- מכאן למטה זה כבר לא מעקב אלא הגדרות, ולכן הקו. -->
+      <hr class="sep">
+
+      <!-- התזכורות, וההתראות איתן. הרשימה כאן ולא בטאב רביעי: שלושה
+           טאבים זה מה שהסרגל מחזיק. לחיצה על שורה פותחת את מסך
+           העריכה, והמתג שבצד מכבה ומדליק בלי לפתוח אותו.
+
+           ההסבר על ההתראות נקרא לפני הלחיצה, כי באייפון סירוב אחד
            הוא סופי. כל ההיגיון ב-push.js, ושלושת האלה נחשפים משם. -->
-      <p id="push-why" class="sub center" hidden>רוצה שהטלפון יזכיר לך לבד? אתה קובע את השעות ואת מה שיופיע.</p>
-      <button id="push-btn" class="btn ghost" type="button" hidden>להפעיל התראות</button>
-      <p id="push-msg" class="msg center" hidden></p>
-
-      <!-- ההרגלים הנוספים. הם יושבים ליד האימון ולא במקומו: האימון
-           נשאר הקו שמטפס למעלה, וכאן כל הרגל מקבל שורה, מונה חזרות
-           משלו, וסימון יומי אחד. בלי "מה היה קשה" ובלי "מה הכריע" —
-           הערב חייב להישאר קצר, אחרת מפסיקים לדווח. -->
-      <div class="rem-block">
-        <p class="rule">ההרגלים שלי</p>
-        <div id="hab-list" class="rem-list"></div>
-        <p id="hab-empty" class="sub center" hidden>עוד אין הרגל במעקב. אפשר להוסיף אחד ולסמן כל פעם שהוא קרה.</p>
-        <button id="hab-add" class="lnk" type="button">+ הרגל חדש</button>
-      </div>
-
-      <!-- התזכורות. הרשימה כאן ולא בטאב רביעי: שלושה טאבים זה מה
-           שהסרגל מחזיק. לחיצה על שורה פותחת את מסך העריכה, והמתג
-           שבצד מכבה ומדליק בלי לפתוח אותו. -->
       <div class="rem-block">
         <p class="rule">התזכורות שלי</p>
+        <p id="push-why" class="sub center" hidden>רוצה שהטלפון יזכיר לך לבד? אתה קובע את השעות ואת מה שיופיע.</p>
+        <button id="push-btn" class="btn ghost" type="button" hidden>להפעיל התראות</button>
+        <p id="push-msg" class="msg center" hidden></p>
         <p id="rem-off" class="sub center" hidden></p>
         <div id="rem-list" class="rem-list"></div>
         <p id="rem-empty" class="sub center" hidden>עוד אין תזכורות. לכל אחת שעה, אילו ימים, ומה להזכיר.</p>
@@ -626,8 +629,8 @@
       <h1 class="title">מי אתה רוצה להיות</h1>
 
       <div class="q">
-        <p class="q-head"><b>אני מישהו ש...</b> · רשות</p>
-        <input id="hab-identity" class="field" type="text" maxlength="90" placeholder="מתאמן גם כשאין כוח">
+        <p class="q-head"><b>מי אתה רוצה להיות</b> · רשות</p>
+        <input id="hab-identity" class="field" type="text" maxlength="90" placeholder="אני מישהו שמתאמן גם כשאין כוח">
         <p class="sub">זאת הליבה. ההרגל שתבחר עכשיו הוא מה שמחזק אותה.</p>
       </div>
 
