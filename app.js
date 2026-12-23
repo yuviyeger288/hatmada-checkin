@@ -23,7 +23,7 @@
   var el = function (id) { return document.getElementById(id); };
   var screens = ["welcome", "gate", "login", "admin", "home", "days", "q1", "q2", "q3",
                  "tasks", "habits", "board", "loop", "stack", "env", "bundle", "twomin", "track",
-                 "rem", "hab", "plan", "deck", "loading"];
+                 "rem", "hab", "plan", "plandone", "deck", "loading"];
 
   var STEP = { q1: 1, q2: 2, q3: 3 };
   var STEPS_TOTAL = 3;
@@ -1198,12 +1198,119 @@
     renderPlanStep();
   }
 
-  /* Task 4 מחליפה את זה בכרטיס התוכנית ובשמירה. עד אז המסלול נגמר
-     בלי לכתוב כלום לשרת — וזה בכוונה: שום שלב לא שומר. */
+  /* שום שלב במסלול לא כותב לשרת. השאלה האחרונה מוליכה לכרטיס,
+     והכתיבה היחידה היא בלחיצה על מתחילים. מי שיוצא באמצע לא משאיר
+     שורה חצי-בנויה במסד, כי לא נולדה שום שורה מלכתחילה. */
   function planFinish() {
-    planDraft = null;
-    renderHabitsTab();
-    show("habits");
+    show("plandone");
+    renderPlanDone();
+  }
+
+  function planDoneRow(tool, value) {
+    var row = document.createElement("div");
+    row.className = "plan-row";
+
+    var t = document.createElement("span");
+    t.className = "plan-row-tool";
+    t.textContent = tool;
+    row.appendChild(t);
+
+    var v = document.createElement("span");
+    v.className = "plan-row-val";
+    v.textContent = value;
+    row.appendChild(v);
+
+    return row;
+  }
+
+  /* שורת ההצהרה היישומית נושאת גם את התדירות ואת היעד, כי הימים
+     נבחרים באותה שאלה. מי שדילג עליה בכל זאת מקבל כאן מספר — אחרת
+     היעד היה מופיע לראשונה רק אחרי שההרגל כבר קיים. */
+  function planWhenLine() {
+    var days = planDaysNow();
+    var when = days.length
+      ? "ב" + (days.length === 1 ? "יום " : "ימים ") +
+        days.map(function (i) { return DAY_NAMES[i]; }).join(", ")
+      : "כל יום";
+    var goal = ". היעד: " + habTarget(days) + " חזרות.";
+    var txt = String(planDraft.when_where || "").trim();
+    return txt ? txt + " — " + when + goal : when + goal;
+  }
+
+  /* שורה לכל תשובה שנענתה, ושורה שלא נענתה לא מוצגת: תוכנית
+     עם שלוש שורות היא תוכנית, ושורה ריקה לידה אומרת רק שלא סיימת. */
+  function renderPlanDone() {
+    if (!planDraft) return;
+
+    var card = el("plandone-card");
+    card.innerHTML = "";
+
+    var ident = habIdentityClean(planDraft.identity);
+    if (ident) {
+      var idEl = document.createElement("p");
+      idEl.className = "plan-card-id";
+      idEl.textContent = ident;
+      card.appendChild(idEl);
+    }
+
+    var nameEl = document.createElement("p");
+    nameEl.className = "plan-card-name";
+    nameEl.textContent = String(planDraft.name || "").trim();
+    card.appendChild(nameEl);
+
+    PLAN_STEPS.forEach(function (st) {
+      if (st.key === "identity" || st.key === "name") return;
+      if (st.key === "when_where") {
+        card.appendChild(planDoneRow(st.tool, planWhenLine()));
+        return;
+      }
+      var val = String(planDraft[st.key] || "").trim();
+      if (val) card.appendChild(planDoneRow(st.tool, val));
+    });
+
+    el("plandone-note").textContent = "";
+    el("plandone-go").disabled = false;
+  }
+
+  /* בכישלון הכרטיס נשאר על המסך עם כל התשובות והכפתור חוזר להיות
+     לחיץ: שש שאלות שנמחקו בגלל רשת חלשה הן מסלול שלא עושים פעם שנייה. */
+  function savePlan() {
+    if (!planDraft) return;
+
+    var name = String(planDraft.name || "").trim();
+    if (!name) return;
+
+    var days = planDaysNow().slice().sort(function (x, y) { return x - y; });
+
+    var btn = el("plandone-go");
+    btn.disabled = true;
+    el("plandone-note").textContent = "שומר…";
+
+    rpc("app_save_habit", {
+      p_code:        state.code,
+      p_id:          null,
+      p_name:        name,
+      p_identity:    habIdentityClean(planDraft.identity),
+      p_kind:        "add",
+      p_days:        days,
+      p_target:      habTarget(days),
+      p_active:      true,
+      p_when_where:  String(planDraft.when_where || "").trim(),
+      p_anchor:      String(planDraft.anchor || "").trim(),
+      p_environment: String(planDraft.environment || "").trim(),
+      p_starter:     String(planDraft.starter || "").trim()
+    })
+      .then(loadHabits)
+      .then(function () {
+        planDraft = null;
+        planAt = 0;
+        renderHabitsTab();
+        show("habits");
+      })
+      .catch(function () {
+        btn.disabled = false;
+        el("plandone-note").textContent = "לא נשמר. תנסה שוב בעוד רגע.";
+      });
   }
 
   if (el("plan-next") && el("plan-back") && el("plan-skip") &&
@@ -1218,6 +1325,17 @@
       var box = el("plan-hint");
       box.hidden = !box.hidden;
       el("plan-recall").textContent = box.hidden ? "להיזכר ↓" : "לסגור ↑";
+    });
+  }
+
+  // אותה עטיפה כמו כל בלוק האזנות כאן — דף ישן עם קוד חדש לא נופל
+  if (el("plandone-go") && el("plandone-back")) {
+    el("plandone-go").addEventListener("click", savePlan);
+    el("plandone-back").addEventListener("click", function () {
+      if (!planDraft) { renderHabitsTab(); show("habits"); return; }
+      planAt = PLAN_STEPS.length - 1;
+      show("plan");
+      renderPlanStep();
     });
   }
 

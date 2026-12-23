@@ -1062,6 +1062,26 @@ body.has-tabs #app{
   display:flex;flex-direction:column;gap:8px;
 }
 .plan-hint p{margin:0;font-size:15px;line-height:1.5;color:var(--text)}
+/* הכרטיס שסוגר את המסלול. אותו גוון כמו כרטיס ההרגל, כי זה אותו
+   דבר רגע לפני שהוא קיים. */
+.plan-card{
+  background:var(--card-selected);
+  align-items:stretch;
+  gap:10px;
+  padding:18px 20px;
+}
+.plan-card-id{margin:0;font-size:14px;font-weight:700;color:var(--primary-dark)}
+.plan-card-name{margin:0;font-size:21px;font-weight:800;line-height:1.3;color:var(--text)}
+
+.plan-row{
+  display:flex;flex-direction:column;gap:2px;
+  border-top:1px solid var(--card-border);
+  padding-top:10px;
+}
+.plan-row-tool{font-size:13px;font-weight:700;color:var(--text-muted)}
+/* תשובה ארוכה נשברת בתוך הכרטיס ולא גולשת ממנו */
+.plan-row-val{font-size:16px;line-height:1.5;color:var(--text);overflow-wrap:anywhere}
+
 .plan-hint-link{
   font-size:14px;font-weight:700;
   color:var(--primary-dark);text-decoration:underline;text-underline-offset:3px;
