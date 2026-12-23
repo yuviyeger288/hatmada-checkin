@@ -941,6 +941,35 @@
   /* השורה המשנית בכרטיס היא העוגן ולא הזהות: ברגע שבאים לעשות את
      הדבר, מה שעוזר הוא מה שאמור להפעיל אותו. הזהות היא למה זה קיים,
      והיא יושבת בדף ההרגל. אין עוגן — ״מתי ואיפה״; אין גם אותו — כלום. */
+  /* הרגל שהגיע ליעד שלו — המספר שהתדירות שבתוכנית קבעה,
+     ולא מד חדש: כל יום הוא 56, פעמיים בשבוע הוא 16. */
+  function habIsDone(h) {
+    var target = h.target || habTarget(habDays(h));
+    return target > 0 && (h.done_count || 0) >= target;
+  }
+
+  /* כל השדות של ההרגל כמו שהם, ומעליהם מה שמשתנה.
+     אנחנו שולחים את **כל** ה-12 בכל עדכון, ולא רק את מה שזז:
+     קריאה חלקית היא בדיוק הבאג שמחק תוכניות ב-23-12. */
+  function habParams(h, over) {
+    var p = {
+      p_code:        state.code,
+      p_id:          h.id,
+      p_name:        h.name,
+      p_identity:    h.identity || "",
+      p_kind:        h.kind || "add",
+      p_days:        habDays(h),
+      p_target:      h.target || habTarget(habDays(h)),
+      p_active:      h.active !== false,
+      p_when_where:  h.when_where || "",
+      p_anchor:      h.anchor || "",
+      p_environment: h.environment || "",
+      p_starter:     h.starter || ""
+    };
+    if (over) Object.keys(over).forEach(function (k) { p[k] = over[k]; });
+    return p;
+  }
+
   function habLine(h) {
     return String(h.anchor || h.when_where || "").trim();
   }
@@ -1006,6 +1035,17 @@
     foot.appendChild(when);
 
     card.appendChild(foot);
+
+    /* ״יכולת" נשאר ״יכול": האפליקציה מציעה, הלקוח מחליט.
+       הרגל שהגיע ליעד לא זז לבד, והוא ממשיך לתפוס מקום עד שמעבירים. */
+    if (opts.finish && habIsDone(h)) {
+      var fin = document.createElement("button");
+      fin.className = "btn soft";
+      fin.type = "button";
+      fin.textContent = "להעביר למה שסיימת";
+      fin.addEventListener("click", function () { archiveHab(h, fin); });
+      card.appendChild(fin);
+    }
 
     if (!marking) return card;
 
@@ -1393,6 +1433,20 @@
       .then(function () { sw.disabled = false; renderHabList("hab-list", { mark: true }); });
   }
 
+  function archiveHab(h, btn) {
+    btn.disabled = true;
+    var note = el("habits-note");
+    if (note) { note.textContent = ""; note.hidden = true; }
+
+    rpc("app_save_habit", habParams(h, { p_active: false }))
+      .then(loadHabits)
+      .then(function () { renderHabitsTab(); })
+      .catch(function () {
+        btn.disabled = false;
+        if (note) { note.textContent = "לא נשמר. תנסה שוב בעוד רגע."; note.hidden = false; }
+      });
+  }
+
   function habBlank() {
     return { id: null, name: "", identity: HAB_ID_LEAD, kind: "add", days: [] };
   }
@@ -1689,21 +1743,9 @@
 
     el("planview-note").textContent = "שומר…";
 
-    var p = {
-      p_code:        state.code,
-      p_id:          h.id,
-      p_name:        h.name,
-      p_identity:    h.identity || "",
-      p_kind:        h.kind || "add",
-      p_days:        habDays(h),
-      p_target:      h.target || habTarget(habDays(h)),
-      p_active:      h.active !== false,
-      p_when_where:  h.when_where || "",
-      p_anchor:      h.anchor || "",
-      p_environment: h.environment || "",
-      p_starter:     h.starter || ""
-    };
-    p["p_" + key] = String(value || "").trim();
+    var over = {};
+    over["p_" + key] = String(value || "").trim();
+    var p = habParams(h, over);
 
     rpc("app_save_habit", p)
       .then(loadHabits)
@@ -1771,8 +1813,9 @@
      לשיעורים, שזה לא המקום שבו היה. */
   var taskFrom = "tasks";
 
+  // התרגילים נפתחים רק מהשיעורים, ולכן זו התשובה היחידה
   function backLabel() {
-    return taskFrom === "habits" ? "להרגלים" : "לשיעורים";
+    return "לשיעורים";
   }
 
   function setBackLabels() {
@@ -1785,7 +1828,6 @@
   }
 
   function backToList() {
-    if (taskFrom === "habits") { renderHabitsTab(); show("habits"); return; }
     renderTasks();
     show("tasks");
   }
@@ -1887,30 +1929,31 @@
   /* הטאב ״הרגלים״: מה שרץ עכשיו למעלה, ומה שנבנה בדרך מתחת לקו.
      כאן הכרטיס בלי כפתור סימון — הסימון הוא ב״היום״, וכאן לחיצה
      פותחת את ההרגל עצמו. */
+  /* למעלה מה שרץ עכשיו, ומתחת לקו מה שכבר נגמר. הכלים של
+     השיעורים ישבו כאן וירדו (יובל, 23-12) — הם בטאב השיעורים,
+     ומה ששייך לטאב ההרגלים הוא ההרגלים עצמם. */
   function renderHabitsTab() {
-    taskFrom = "habits";
-    setBackLabels();
-
     renderHabList("habits-list", {
       mark: false,
+      finish: true,
       emptyId: "habits-empty",
       addId: "habits-add"
     });
 
-    var open = TASK_KEYS.filter(taskOpen);
-    el("habits-built-title").textContent = open.length ? "מה שבנית" : "כאן יישב מה שתבנה";
+    var done = habits.filter(function (h) { return h.active === false; });
+    el("habits-built-title").textContent = "מה שסיימת";
 
     var list = el("habits-built-list");
     list.innerHTML = "";
 
-    if (!open.length) {
+    if (!done.length) {
       var p = document.createElement("p");
       p.className = "sub center";
-      p.textContent = "כל תרגיל שתעשה בשיעורים יישאר כאן, לחזור אליו מתי שתרצה.";
+      p.textContent = "כאן יישבו ההרגלים שתסיים.";
       list.appendChild(p);
       return;
     }
-    open.forEach(function (key) { list.appendChild(cardFor(key)); });
+    done.forEach(function (h) { list.appendChild(habCard(h, { mark: false })); });
   }
 
   function stackCard() {
