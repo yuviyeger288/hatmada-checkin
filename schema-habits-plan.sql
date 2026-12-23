@@ -50,8 +50,12 @@ $$;
 grant execute on function public.app_get_habits(text, date) to anon;
 
 -- ====================================================================
--- app_save_habit — ארבעה פרמטרים נוספים בסוף, כולם עם ברירת מחדל, כדי
--- שקריאה ישנה עם שמונה פרמטרים תמשיך לעבוד.
+-- app_save_habit — ארבעה פרמטרים נוספים בסוף, וברירת המחדל שלהם null
+-- ולא מחרוזת ריקה. **זה ההבדל בין להשאיר לבד לבין למחוק.**
+-- PostgREST משמיט פרמטר שלא נשלח, ואז ברירת המחדל תופסת — כלומר
+-- קריאה בת שמונה פרמטרים (מסך העריכה, שמשנה שם או ימים) היתה
+-- מוחקת את כל ארבעת השדות של התוכנית, בלי שגיאה ובלי דרך חזרה.
+-- עכשיו העדכון שומר את הערך הקיים, ומחרוזת ריקה מפורשת כן מנקה.
 --
 -- **drop של החתימה הישנה, ולא רק create or replace.** רשימת פרמטרים
 -- אחרת יוצרת פונקציה שנייה ולא מחליפה את הראשונה, ואז PostgREST עומד
@@ -69,10 +73,10 @@ create or replace function public.app_save_habit(
   p_days        int[],
   p_target      int     default 56,
   p_active      boolean default true,
-  p_when_where  text    default '',
-  p_anchor      text    default '',
-  p_environment text    default '',
-  p_starter     text    default ''
+  p_when_where  text    default null,
+  p_anchor      text    default null,
+  p_environment text    default null,
+  p_starter     text    default null
 )
 returns uuid
 language plpgsql security definer set search_path = public as $$
@@ -111,10 +115,10 @@ begin
          days        = coalesce(p_days, '{}'),
          target      = coalesce(p_target, 56),
          active      = coalesce(p_active, true),
-         when_where  = coalesce(btrim(p_when_where), ''),
-         anchor      = coalesce(btrim(p_anchor), ''),
-         environment = coalesce(btrim(p_environment), ''),
-         starter     = coalesce(btrim(p_starter), '')
+         when_where  = coalesce(btrim(p_when_where), h.when_where),
+         anchor      = coalesce(btrim(p_anchor), h.anchor),
+         environment = coalesce(btrim(p_environment), h.environment),
+         starter     = coalesce(btrim(p_starter), h.starter)
    where h.id = p_id and h.client_id = v_client
    returning h.id into v_id;
 

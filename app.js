@@ -76,7 +76,11 @@
       var target = t.getAttribute("data-tab");
       if (target === "home") renderHome(false, false);
       else if (target === "habits") { renderHabitsTab(); show("habits"); }
-      else { renderTasks(); show(target); }
+      /* דף ישן במטמון מחזיק טאב שכבר אינו קיים (כמו ``tools``). בלי
+         הבדיקה הזאת show() היה מסתיר את כל המסכים וגם את סרגל
+         הטאבים — דף לבן בלי דרך חזרה, בלי שגיאה בקונסול. */
+      else if (el(target)) { renderTasks(); show(target); }
+      else renderHome(false, false);
     });
   });
 
@@ -107,8 +111,17 @@
       },
       body: JSON.stringify(args)
     }).then(function (r) {
-      if (!r.ok) throw new Error("http-" + r.status);
-      return r.status === 204 ? null : r.json();
+      if (r.ok) return r.status === 204 ? null : r.json();
+      /* המסד מחזיר את הסיבה בגוף (``too-many``, ``no-name``). בלעדיה
+         כל כישלון נראה כמו רשת שנפלה, והמסך אומר ``תנסה שוב``
+         על משהו שלעולם לא יצליח. */
+      return r.text().then(function (body) {
+        var why = "";
+        try { why = (JSON.parse(body) || {}).message || ""; } catch (e) {}
+        var err = new Error("http-" + r.status);
+        err.why = why;
+        throw err;
+      });
     });
   }
 
@@ -1135,7 +1148,7 @@
     var empty = !val;
     var blocked = !!st.required && empty;
     el("plan-note").textContent = blocked
-      ? (st.key === "identity" ? "בלי זה אין על מה להצביע." : "צריך לכתוב מה ההרגל.")
+      ? (st.key === "identity" ? "צריך לכתוב מי אתה רוצה להיות." : "צריך לכתוב מה ההרגל.")
       : "";
     el("plan-next").disabled = blocked;
   }
@@ -1307,9 +1320,14 @@
         renderHabitsTab();
         show("habits");
       })
-      .catch(function () {
+      .catch(function (err) {
         btn.disabled = false;
-        el("plandone-note").textContent = "לא נשמר. תנסה שוב בעוד רגע.";
+        /* התקרה נאכפת במסד, והבדיקה שלפני המסלול עובדת על
+           רשימה שיכולה להיות ריקה אם הטעינה נפלה. שם החזרה
+           על השליחה לעולם לא תצליח, ואסור להגיד ללקוח לנסות. */
+        el("plandone-note").textContent = (err && err.why === "too-many")
+          ? "עד שלושה הרגלים."
+          : "לא נשמר. תנסה שוב בעוד רגע.";
       });
   }
 
@@ -1415,6 +1433,13 @@
     if (!h) return;
 
     el("hab-eyebrow").textContent = h.id ? "הרגל" : "הרגל חדש";
+
+    /* התווית נכתבת לפי מאיפה נכנסו, כמו setBackLabels במשימות.
+       כפתור שאומר דבר אחד ועושה אחר הוא בדיוק מה שתוקן ב-28-11. */
+    el("hab-back").textContent =
+      habBackTo === "planview" ? "← לתוכנית"
+      : habBackTo === "habits" ? "← להרגלים"
+      : "← לדרך שלך";
     el("hab-name").value     = h.name || "";
     el("hab-identity").value = h.identity || "";
     el("hab-del").hidden     = !h.id;
@@ -1499,7 +1524,7 @@
     btn.disabled = true;
     rpc("app_delete_habit", { p_code: state.code, p_id: habEdit.id })
       .then(loadHabits)
-      .then(function () { btn.disabled = false; habEdit = null; habBackTo = "home"; leaveHab(); })
+      .then(function () { btn.disabled = false; habEdit = null; habBackTo = "habits"; leaveHab(); })
       .catch(function () {
         btn.disabled = false;
         el("hab-note").textContent = "לא נמחק. תנסה שוב בעוד רגע.";
