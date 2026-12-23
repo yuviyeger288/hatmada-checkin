@@ -1032,3 +1032,10 @@ body.has-tabs #app{
   text-decoration-color:var(--text-dim);
 }
 .btn.quiet:active{color:var(--primary-dark)}
+
+/* יום שההרגל לא תוכנן בו — הכרטיס עמום, לא אדום. אין פה פספוס. */
+.card.habit.off .hab-open,
+.card.habit.off .hab-foot{opacity:.55}
+
+/* ב״היום״ הכותרת אינה כפתור: המסך קורא בלבד, והלחיצה היא בטאב ההרגלים */
+.card.habit > div.hab-open{cursor:default}

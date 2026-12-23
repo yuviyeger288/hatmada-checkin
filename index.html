@@ -169,8 +169,6 @@
            הפעולה יושבת בתוך הכרטיס שהיא פועלת עליו, וכך נשאר במסך
            כפתור ראשי אחד בלבד — הדיווח על האימון. -->
       <div id="hab-list" class="hab-cards"></div>
-      <p id="hab-empty" class="sub center" hidden>עוד אין הרגל במעקב. אפשר להוסיף אחד ולסמן כל פעם שהוא קרה.</p>
-      <button id="hab-add" class="lnk" type="button">+ הרגל חדש</button>
 
       <!-- מכאן למטה זה כבר לא מעקב אלא הגדרות, ולכן הקו. -->
       <hr class="sep">
@@ -207,10 +205,19 @@
     <!-- ====== כלים ======
          אותם תוצרים, אבל לא לפי שבוע אלא כדברים שלו. השיעור הוא המקום
          שבו מייצרים אותם; כאן הם חיים אחר כך, ואפשר לחזור אליהם. -->
-    <section id="tools" class="screen top" hidden>
-      <p class="eyebrow">כלים</p>
-      <h1 class="title" id="tools-title">מה שבנית</h1>
-      <div id="tools-list" class="task-list"></div>
+    <section id="habits" class="screen top" hidden>
+      <p class="eyebrow">הרגלים</p>
+      <h1 class="title">ההרגלים שלך</h1>
+
+      <div id="habits-list" class="hab-cards"></div>
+      <p id="habits-empty" class="sub center" hidden>עוד אין הרגל במעקב. אפשר להוסיף אחד ולסמן כל פעם שהוא קרה.</p>
+      <button id="habits-add" class="lnk" type="button">+ הרגל חדש</button>
+
+      <!-- התוצרים של השיעורים. הם כבר לא מה שרץ עכשיו, ולכן הם מתחת
+           לקו ולא במקום הראשון — אבל הם לא נעלמים. -->
+      <hr class="sep">
+      <p class="rule" id="habits-built-title">מה שבנית</p>
+      <div id="habits-built-list" class="task-list"></div>
     </section>
 
     <!-- ====== לוח ההרגלים ======
@@ -694,9 +701,9 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="10 8 16 12 10 16 10 8"/><rect x="2.5" y="4" width="19" height="16" rx="2.5"/></svg>
     <span>שיעורים</span>
   </button>
-  <button class="tab" type="button" data-tab="tools">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg>
-    <span>כלים</span>
+  <button class="tab" type="button" data-tab="habits">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.5 L9 11.5 L13 15.5 L21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+    <span>הרגלים</span>
   </button>
 </nav>
 

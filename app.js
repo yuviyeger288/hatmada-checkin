@@ -22,7 +22,7 @@
 
   var el = function (id) { return document.getElementById(id); };
   var screens = ["welcome", "gate", "login", "admin", "home", "days", "q1", "q2", "q3",
-                 "tasks", "tools", "board", "loop", "stack", "env", "bundle", "twomin", "track",
+                 "tasks", "habits", "board", "loop", "stack", "env", "bundle", "twomin", "track",
                  "rem", "hab", "deck", "loading"];
 
   var STEP = { q1: 1, q2: 2, q3: 3 };
@@ -30,7 +30,7 @@
 
   // מסך שהוא מקום מקבל סרגל טאבים. מסך שהוא שלב לא מקבל, כדי שלא
   // יהיה אפשר לברוח באמצע שאלה ולהשאיר דיווח חצי.
-  var TABBED = { home: true, tasks: true, tools: true };
+  var TABBED = { home: true, tasks: true, habits: true };
 
   function show(id) {
     screens.forEach(function (s) {
@@ -75,7 +75,7 @@
     t.addEventListener("click", function () {
       var target = t.getAttribute("data-tab");
       if (target === "home") renderHome(false, false);
-      else if (target === "tools") { renderTools(); show("tools"); }
+      else if (target === "habits") { renderHabitsTab(); show("habits"); }
       else { renderTasks(); show(target); }
     });
   });
@@ -412,7 +412,7 @@
     btn.className = reported ? "btn soft" : "btn";
 
     renderRemList();
-    renderHabList();
+    renderHabList("hab-list", { mark: true });
     show("home");
   }
 
@@ -925,7 +925,21 @@
     return (t === HAB_ID_LEAD || t === HAB_ID_LEAD.trim() || t === "אני מישהו") ? "" : t;
   }
 
-  function habCard(h) {
+  /* השורה המשנית בכרטיס היא העוגן ולא הזהות: ברגע שבאים לעשות את
+     הדבר, מה שעוזר הוא מה שאמור להפעיל אותו. הזהות היא למה זה קיים,
+     והיא יושבת בדף ההרגל. אין עוגן — ״מתי ואיפה״; אין גם אותו — כלום. */
+  function habLine(h) {
+    return String(h.anchor || h.when_where || "").trim();
+  }
+
+  /* כרטיס אחד, שני מצבים:
+     mark: true  — ב״היום״. כפתור סימון בתוכו, והכרטיס עצמו לא נלחץ;
+                   ״היום״ הוא מסך קורא בלבד.
+     mark: false — בטאב ההרגלים. בלי כפתור, ולחיצה פותחת את ההרגל. */
+  function habCard(h, opts) {
+    opts = opts || {};
+    var marking = opts.mark !== false;
+
     var target = h.target || habTarget(habDays(h));
     var done   = h.done_count || 0;
     var pct    = target ? Math.min(100, Math.round(done / target * 100)) : 0;
@@ -933,25 +947,27 @@
     var card = document.createElement("div");
     card.className = "card habit";
 
-    var open = document.createElement("button");
-    open.className = "hab-open";
-    open.type = "button";
+    var head = document.createElement(marking ? "div" : "button");
+    head.className = "hab-open";
+    if (!marking) {
+      head.type = "button";
+      head.addEventListener("click", function () { openHabitDetail(h.id); });
+    }
 
-    var idLine = habIdentityLine(h.identity);
-    if (idLine) {
-      var idEl = document.createElement("span");
-      idEl.className = "hab-id";
-      idEl.textContent = idLine;
-      open.appendChild(idEl);
+    var line = habLine(h);
+    if (line) {
+      var lineEl = document.createElement("span");
+      lineEl.className = "hab-id";
+      lineEl.textContent = line;
+      head.appendChild(lineEl);
     }
 
     var nameEl = document.createElement("span");
     nameEl.className = "hab-name";
     nameEl.textContent = h.name || "";
-    open.appendChild(nameEl);
+    head.appendChild(nameEl);
 
-    open.addEventListener("click", function () { openHab(h.id); });
-    card.appendChild(open);
+    card.appendChild(head);
 
     var bar = document.createElement("div");
     bar.className = "hab-bar";
@@ -978,6 +994,8 @@
 
     card.appendChild(foot);
 
+    if (!marking) return card;
+
     var act = document.createElement("button");
     act.type = "button";
 
@@ -985,6 +1003,7 @@
       act.className = "hab-do none";
       act.disabled = true;
       act.textContent = "לא יום של ההרגל הזה";
+      card.className = "card habit off";
     } else {
       var isDone = !!h.done_today;
       act.className = "hab-do";
@@ -999,17 +1018,25 @@
     return card;
   }
 
-  function renderHabList() {
-    var host = el("hab-list");
+  /* נקודת הכניסה להרגל אחד מהטאב. ב-Task 5 היא תפנה לדף התוכנית;
+     עד אז היא פותחת את מסך העריכה הקיים. */
+  function openHabitDetail(id) { openHab(id); }
+
+  function renderHabList(hostId, opts) {
+    var host = el(hostId);
     if (!host) return;
+    opts = opts || {};
 
     host.innerHTML = "";
     var live = habits.filter(function (h) { return h.active !== false; });
-    live.forEach(function (h) { host.appendChild(habCard(h)); });
+    live.forEach(function (h) { host.appendChild(habCard(h, opts)); });
 
-    el("hab-empty").hidden = live.length > 0;
+    var empty = opts.emptyId ? el(opts.emptyId) : null;
+    if (empty) empty.hidden = live.length > 0;
+
     // התקרה היא במסד. הכפתור נעלם לפניה, כדי שלא תהיה שגיאה במקום הסבר.
-    el("hab-add").hidden = live.length >= HAB_MAX;
+    var add = opts.addId ? el(opts.addId) : null;
+    if (add) add.hidden = live.length >= HAB_MAX;
   }
 
   /* הסימון שולח את היום של המכשיר, כמו הצ'ק-אין. המסד מחזיר את
@@ -1025,7 +1052,7 @@
         if (typeof count === "number") h.done_count = count;
       })
       .catch(function () {})
-      .then(function () { sw.disabled = false; renderHabList(); });
+      .then(function () { sw.disabled = false; renderHabList("hab-list", { mark: true }); });
   }
 
   function habBlank() {
@@ -1162,10 +1189,10 @@
      האפליקציה נתקעת על "רגע…" ולא נפתחת בכלל. זה קרה בבדיקה החיה
      של 19-12, ולא בתיאוריה. ככה החלק החדש פשוט לא מופיע, והשאר חי.
      כל בלוק חדש שמוסיפים כאן צריך את אותה עטיפה. */
-  if (el("hab-add") && el("hab-back") && el("hab-save") && el("hab-del") &&
+  if (el("habits-add") && el("hab-back") && el("hab-save") && el("hab-del") &&
       el("hab-name") && el("hab-identity")) {
 
-    el("hab-add").addEventListener("click", function () { openHab(null); });
+    el("habits-add").addEventListener("click", function () { openHab(null); });
     el("hab-back").addEventListener("click", function () { habEdit = null; renderHome(false, false); });
     el("hab-save").addEventListener("click", saveHab);
     el("hab-del").addEventListener("click", delHab);
@@ -1207,7 +1234,7 @@
   var taskFrom = "tasks";
 
   function backLabel() {
-    return taskFrom === "tools" ? "לכלים" : "לשיעורים";
+    return taskFrom === "habits" ? "להרגלים" : "לשיעורים";
   }
 
   function setBackLabels() {
@@ -1220,7 +1247,7 @@
   }
 
   function backToList() {
-    if (taskFrom === "tools") { renderTools(); show("tools"); return; }
+    if (taskFrom === "habits") { renderHabitsTab(); show("habits"); return; }
     renderTasks();
     show("tasks");
   }
@@ -1319,13 +1346,23 @@
   /* ---- כלים ----
      אותם תוצרים, בלי חלוקה לשבועות. מוצגים רק אלה שכבר נפתחו: כלי
      נעול הוא לא כלי, והוא כבר מופיע בשיעורים עם התווית שלו. */
-  function renderTools() {
-    taskFrom = "tools";
+  /* הטאב ״הרגלים״: מה שרץ עכשיו למעלה, ומה שנבנה בדרך מתחת לקו.
+     כאן הכרטיס בלי כפתור סימון — הסימון הוא ב״היום״, וכאן לחיצה
+     פותחת את ההרגל עצמו. */
+  function renderHabitsTab() {
+    taskFrom = "habits";
     setBackLabels();
-    var open = TASK_KEYS.filter(taskOpen);
-    el("tools-title").textContent = open.length ? "מה שבנית" : "כאן יישב מה שתבנה";
 
-    var list = el("tools-list");
+    renderHabList("habits-list", {
+      mark: false,
+      emptyId: "habits-empty",
+      addId: "habits-add"
+    });
+
+    var open = TASK_KEYS.filter(taskOpen);
+    el("habits-built-title").textContent = open.length ? "מה שבנית" : "כאן יישב מה שתבנה";
+
+    var list = el("habits-built-list");
     list.innerHTML = "";
 
     if (!open.length) {
