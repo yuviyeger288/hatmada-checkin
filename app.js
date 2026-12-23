@@ -23,7 +23,7 @@
   var el = function (id) { return document.getElementById(id); };
   var screens = ["welcome", "gate", "login", "admin", "home", "days", "q1", "q2", "q3",
                  "tasks", "habits", "board", "loop", "stack", "env", "bundle", "twomin", "track",
-                 "rem", "hab", "deck", "loading"];
+                 "rem", "hab", "plan", "deck", "loading"];
 
   var STEP = { q1: 1, q2: 2, q3: 3 };
   var STEPS_TOTAL = 3;
@@ -1022,6 +1022,205 @@
      עד אז היא פותחת את מסך העריכה הקיים. */
   function openHabitDetail(id) { openHab(id); }
 
+  /* ---------- מסלול בניית ההרגל ----------
+     שש השאלות הן נתונים, והמסך מצייר את השלב הנוכחי. כל `hint` הוא
+     ציטוט מהשיעור שבו הכלי נלמד — לא ניסוח חדש. */
+  var PLAN_STEPS = [
+    {
+      key: "identity", tool: "זהות", required: true,
+      q: "מי האדם שאתה רוצה להיות?",
+      prefill: "אני מישהו ש",
+      hint: "רוב האנשים מתחילים מבחוץ, מהתוצאה. אנחנו מתחילים מבפנים, מהזהות."
+    },
+    {
+      key: "name", tool: "ההרגל", required: true,
+      q: "מה ההרגל, בדיוק?",
+      placeholder: "לקרוא עשר דקות לפני השינה",
+      hint: "אם מישהו היה עומד לידך עם מצלמה, מה הוא היה רואה בדיוק?"
+    },
+    {
+      key: "when_where", tool: "הצהרה יישומית", days: true,
+      q: "מתי, איפה, ובאילו ימים?",
+      placeholder: "ב-22:00, במיטה",
+      hint: "״כשיהיה לי זמן״ זה לא גירוי. ״כשאני יוצא מהשיעור האחרון״ — זה כן."
+    },
+    {
+      key: "anchor", tool: "צימוד הרגלים",
+      q: "אחרי ש… , אני…",
+      placeholder: "אחרי שאצחצח שיניים, אני קורא",
+      hint: "אני הולך לקרוא אחרי ארוחת צהריים — ארוחת צהריים זה מעומעם, זה לא ברור. אני אקרא אחרי שאשים את הצלחת בכיור — ואז אני יודע אחרי איזו פעולה זה ישר מגיע.",
+      source: "video2"
+    },
+    {
+      key: "environment", tool: "עיצוב הסביבה",
+      q: "מה יעמוד מול העיניים?",
+      placeholder: "הספר על הכרית",
+      hint: "לא שכנעו אף אחד. רק שינו מה נמצא מול העיניים.",
+      source: "video2"
+    },
+    {
+      key: "starter", tool: "כלל שתי הדקות",
+      q: "מה הפעולה שמתחילה את זה?",
+      placeholder: "לפתוח את הספר",
+      hint: "שתי דקות לכל היותר. אם אפשר לעשות את זה בלי לחשוב, זה הגודל הנכון. המונית, לא חדר הכושר.",
+      source: "video4"
+    }
+  ];
+
+  var planDraft = null;
+  var planAt = 0;
+
+  function planBlank() {
+    return {
+      identity: PLAN_STEPS[0].prefill || "",
+      name: "", when_where: "", anchor: "", environment: "", starter: "",
+      days: []
+    };
+  }
+
+  function openPlan() {
+    var live = habits.filter(function (h) { return h.active !== false; });
+    if (live.length >= HAB_MAX) { renderHabitsTab(); show("habits"); return; }
+    planDraft = planBlank();
+    planAt = 0;
+    show("plan");
+    renderPlanStep();
+  }
+
+  /* השדה נקרא לתוך הטיוטה לפני כל רינדור מחדש — אחרת לחיצה על יום או
+     על ״להיזכר״ הייתה מוחקת את מה שהוקלד. אותו לקח כמו בתזכורות. */
+  function planRead() {
+    if (!planDraft) return;
+    planDraft[PLAN_STEPS[planAt].key] = el("plan-field").value;
+  }
+
+  function planDaysNow() {
+    var d = planDraft.days.slice();
+    return d.length === 7 ? [] : d;
+  }
+
+  function renderPlanDays() {
+    var host = el("plan-days");
+    host.innerHTML = "";
+    DAY_SHORT.forEach(function (short, i) {
+      var b = document.createElement("button");
+      b.className = "mark";
+      b.type = "button";
+      b.textContent = short;
+      b.setAttribute("aria-label", DAY_NAMES[i]);
+      b.setAttribute("aria-pressed", planDraft.days.indexOf(i) !== -1 ? "true" : "false");
+      b.addEventListener("click", function () {
+        planRead();
+        var at = planDraft.days.indexOf(i);
+        if (at === -1) planDraft.days.push(i); else planDraft.days.splice(at, 1);
+        planDraft.days.sort(function (x, y) { return x - y; });
+        renderPlanStep();
+      });
+      host.appendChild(b);
+    });
+
+    var days = planDaysNow();
+    el("plan-days-note").textContent = days.length
+      ? "ייספר ב" + (days.length === 1 ? "יום " : "ימים ") +
+        days.map(function (i) { return DAY_NAMES[i]; }).join(", ") +
+        ". היעד: " + habTarget(days) + " חזרות."
+      : "אם לא תבחר יום, זה הרגל של כל יום. היעד: " + habTarget([]) + " חזרות.";
+  }
+
+  function renderPlanNote() {
+    var st = PLAN_STEPS[planAt];
+    // הפתיח לבדו אינו תשובה: ״אני מישהו ש״ בלי המשך הוא שדה ריק
+    var val = String(el("plan-field").value || "").trim();
+    if (st.prefill) val = habIdentityClean(val);
+    var empty = !val;
+    var blocked = !!st.required && empty;
+    el("plan-note").textContent = blocked
+      ? (st.key === "identity" ? "בלי זה אין על מה להצביע." : "צריך לכתוב מה ההרגל.")
+      : "";
+    el("plan-next").disabled = blocked;
+  }
+
+  function renderPlanStep() {
+    if (!planDraft) return;
+    var st = PLAN_STEPS[planAt];
+    var last = planAt === PLAN_STEPS.length - 1;
+
+    el("plan-step").textContent = "שאלה " + (planAt + 1) + " מתוך " + PLAN_STEPS.length;
+    el("plan-fill").style.width = ((planAt + 1) / PLAN_STEPS.length * 100) + "%";
+    el("plan-tool").textContent = st.tool;
+    el("plan-q").textContent = st.q;
+
+    var f = el("plan-field");
+    f.value = planDraft[st.key] || "";
+    f.placeholder = st.placeholder || "";
+
+    el("plan-days-box").hidden = !st.days;
+    if (st.days) renderPlanDays();
+
+    // ״להיזכר״ נסגר בכל מעבר, כדי שכל שאלה תתחיל נקייה
+    el("plan-hint").hidden = true;
+    el("plan-recall").textContent = "להיזכר ↓";
+    el("plan-hint-text").textContent = st.hint;
+
+    var link = el("plan-hint-link");
+    var url = st.source ? (((window.CONFIG || {}).LINKS || {})[st.source] || "") : "";
+    link.hidden = !url;
+    if (url) link.href = url;
+
+    el("plan-next").textContent = last ? "לראות את התוכנית" : "המשך";
+    el("plan-skip").hidden = !!st.required || last;
+    el("plan-back").textContent = planAt === 0 ? "← ביטול" : "← השאלה הקודמת";
+
+    renderPlanNote();
+  }
+
+  function planNext() {
+    planRead();
+    var st = PLAN_STEPS[planAt];
+    if (st.required && !String(planDraft[st.key] || "").trim()) { renderPlanNote(); return; }
+    if (planAt === PLAN_STEPS.length - 1) { planFinish(); return; }
+    planAt += 1;
+    renderPlanStep();
+  }
+
+  function planSkip() {
+    planRead();
+    planDraft[PLAN_STEPS[planAt].key] = "";
+    if (planAt === PLAN_STEPS.length - 1) { planFinish(); return; }
+    planAt += 1;
+    renderPlanStep();
+  }
+
+  function planBack() {
+    if (planAt === 0) { planDraft = null; renderHabitsTab(); show("habits"); return; }
+    planRead();
+    planAt -= 1;
+    renderPlanStep();
+  }
+
+  /* Task 4 מחליפה את זה בכרטיס התוכנית ובשמירה. עד אז המסלול נגמר
+     בלי לכתוב כלום לשרת — וזה בכוונה: שום שלב לא שומר. */
+  function planFinish() {
+    planDraft = null;
+    renderHabitsTab();
+    show("habits");
+  }
+
+  if (el("plan-next") && el("plan-back") && el("plan-skip") &&
+      el("plan-recall") && el("plan-field")) {
+
+    el("plan-next").addEventListener("click", planNext);
+    el("plan-back").addEventListener("click", planBack);
+    el("plan-skip").addEventListener("click", planSkip);
+    el("plan-field").addEventListener("input", renderPlanNote);
+
+    el("plan-recall").addEventListener("click", function () {
+      var box = el("plan-hint");
+      box.hidden = !box.hidden;
+      el("plan-recall").textContent = box.hidden ? "להיזכר ↓" : "לסגור ↑";
+    });
+  }
+
   function renderHabList(hostId, opts) {
     var host = el(hostId);
     if (!host) return;
@@ -1034,9 +1233,12 @@
     var empty = opts.emptyId ? el(opts.emptyId) : null;
     if (empty) empty.hidden = live.length > 0;
 
-    // התקרה היא במסד. הכפתור נעלם לפניה, כדי שלא תהיה שגיאה במקום הסבר.
+    // התקרה היא במסד. הכפתור נעלם לפניה, ובמקומו שורה שמסבירה למה.
+    var full = live.length >= HAB_MAX;
     var add = opts.addId ? el(opts.addId) : null;
-    if (add) add.hidden = live.length >= HAB_MAX;
+    if (add) add.hidden = full;
+    var fullNote = el("habits-full");
+    if (fullNote) fullNote.hidden = !(full && opts.addId);
   }
 
   /* הסימון שולח את היום של המכשיר, כמו הצ'ק-אין. המסד מחזיר את
@@ -1192,7 +1394,10 @@
   if (el("habits-add") && el("hab-back") && el("hab-save") && el("hab-del") &&
       el("hab-name") && el("hab-identity")) {
 
-    el("habits-add").addEventListener("click", function () { openHab(null); });
+    el("habits-add").addEventListener("click", function () {
+      if (taskOpen("plan")) { openPlan(); return; }
+      openHab(null);
+    });
     el("hab-back").addEventListener("click", function () { habEdit = null; renderHome(false, false); });
     el("hab-save").addEventListener("click", saveHab);
     el("hab-del").addEventListener("click", delHab);

@@ -1039,3 +1039,30 @@ body.has-tabs #app{
 
 /* ב״היום״ הכותרת אינה כפתור: המסך קורא בלבד, והלחיצה היא בטאב ההרגלים */
 .card.habit > div.hab-open{cursor:default}
+
+/* ---------- מסלול בניית ההרגל ----------
+   אותה שפה כמו הדיווח היומי: מונה ופס למעלה, שאלה אחת גדולה, המשך. */
+
+.plan-step{margin:0;font-size:13px;font-weight:700;color:var(--text-muted)}
+
+/* ״להיזכר״ — שורה קטנה למי שזוכר, הסבר למי שלא. נפתח במקום ולא מסתיר
+   את מה שכבר הוקלד. */
+.plan-recall{
+  font:inherit;font-size:14px;font-weight:700;
+  align-self:flex-start;
+  background:none;border:0;padding:0;cursor:pointer;
+  color:var(--primary-dark);
+  text-decoration:underline;text-underline-offset:4px;
+}
+.plan-hint{
+  background:var(--card-selected);
+  border-inline-start:3px solid var(--primary);
+  border-radius:var(--r-md);
+  padding:12px 14px;
+  display:flex;flex-direction:column;gap:8px;
+}
+.plan-hint p{margin:0;font-size:15px;line-height:1.5;color:var(--text)}
+.plan-hint-link{
+  font-size:14px;font-weight:700;
+  color:var(--primary-dark);text-decoration:underline;text-underline-offset:3px;
+}

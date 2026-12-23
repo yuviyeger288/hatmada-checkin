@@ -212,6 +212,7 @@
       <div id="habits-list" class="hab-cards"></div>
       <p id="habits-empty" class="sub center" hidden>עוד אין הרגל במעקב. אפשר להוסיף אחד ולסמן כל פעם שהוא קרה.</p>
       <button id="habits-add" class="lnk" type="button">+ הרגל חדש</button>
+      <p id="habits-full" class="sub center" hidden>שלושה הרגלים זה מה שאפשר להחזיק בבת אחת. כשאחד מהם יהיה שלך, יתפנה מקום לבא.</p>
 
       <!-- התוצרים של השיעורים. הם כבר לא מה שרץ עכשיו, ולכן הם מתחת
            לקו ולא במקום הראשון — אבל הם לא נעלמים. -->
@@ -665,6 +666,41 @@
       <p id="hab-note" class="sub center"></p>
       <button id="hab-save" class="btn">לשמור</button>
       <button id="hab-del" class="linkout" type="button" hidden>למחוק את ההרגל</button>
+    </section>
+
+    <!-- מסלול בניית ההרגל. **מסך אחד שמצייר את השלב הנוכחי** מתוך
+         PLAN_STEPS, ולא שישה מסכים: שאלה שביעית או שינוי סדר הם שורה
+         ברשימה, ומסלול הורדת ההרגל בעתיד הוא רשימה שנייה.
+
+         אין כאן סרגל טאבים, בכוונה: היציאה היחידה היא ״חזרה״, ולכן
+         אי אפשר לנטוש באמצע ולהשאיר הרגל חצי-בנוי. שום דבר לא נשמר
+         עד המסך האחרון. -->
+    <section id="plan" class="screen top" hidden>
+      <button id="plan-back" class="back" type="button">← חזרה</button>
+
+      <p id="plan-step" class="plan-step"></p>
+      <div class="progress-track"><div id="plan-fill" class="progress-fill"></div></div>
+
+      <p id="plan-tool" class="eyebrow"></p>
+      <h1 id="plan-q" class="title"></h1>
+
+      <button id="plan-recall" class="plan-recall" type="button">להיזכר ↓</button>
+      <div id="plan-hint" class="plan-hint" hidden>
+        <p id="plan-hint-text"></p>
+        <a id="plan-hint-link" class="plan-hint-link" target="_blank" rel="noopener" hidden>לצפות בסרטון ↗</a>
+      </div>
+
+      <input id="plan-field" class="field" type="text" maxlength="120" autocomplete="off">
+
+      <div class="q" id="plan-days-box" hidden>
+        <p class="q-head"><b>אילו ימים</b></p>
+        <div id="plan-days" class="marks rem-days"></div>
+        <p id="plan-days-note" class="sub"></p>
+      </div>
+
+      <p id="plan-note" class="sub center"></p>
+      <button id="plan-next" class="btn">המשך</button>
+      <button id="plan-skip" class="btn quiet" type="button">לדלג על השאלה הזאת</button>
     </section>
 
     <section id="deck" class="screen top" hidden>
