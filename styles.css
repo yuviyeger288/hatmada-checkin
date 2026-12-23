@@ -1082,6 +1082,28 @@ body.has-tabs #app{
 /* תשובה ארוכה נשברת בתוך הכרטיס ולא גולשת ממנו */
 .plan-row-val{font-size:16px;line-height:1.5;color:var(--text);overflow-wrap:anywhere}
 
+/* דף התוכנית: שורה לכל כלי, והעריכה קורית במקום */
+.plan-rows{display:flex;flex-direction:column;width:100%}
+.plan-line{
+  display:flex;flex-direction:column;gap:5px;
+  border-top:1px solid var(--card-border);
+  padding:14px 0;
+}
+.plan-line:last-child{border-bottom:1px solid var(--card-border)}
+.plan-line-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.plan-line-tool{font-size:13px;font-weight:700;color:var(--text-muted)}
+.plan-line-edit{
+  font:inherit;font-size:14px;font-weight:700;
+  background:none;border:0;padding:0;cursor:pointer;
+  color:var(--primary-dark);
+  text-decoration:underline;text-underline-offset:3px;
+}
+.plan-line-val{margin:0;font-size:16px;line-height:1.5;color:var(--text);overflow-wrap:anywhere}
+/* כלי שעוד לא השתמשו בו מראה את השאלה שלו, ולא שורה ריקה */
+.plan-line-ask{color:var(--text-dim)}
+.plan-line-acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.plan-line-acts .btn{flex:0 0 auto;width:auto}
+
 .plan-hint-link{
   font-size:14px;font-weight:700;
   color:var(--primary-dark);text-decoration:underline;text-underline-offset:3px;

@@ -23,7 +23,7 @@
   var el = function (id) { return document.getElementById(id); };
   var screens = ["welcome", "gate", "login", "admin", "home", "days", "q1", "q2", "q3",
                  "tasks", "habits", "board", "loop", "stack", "env", "bundle", "twomin", "track",
-                 "rem", "hab", "plan", "plandone", "deck", "loading"];
+                 "rem", "hab", "plan", "plandone", "planview", "deck", "loading"];
 
   var STEP = { q1: 1, q2: 2, q3: 3 };
   var STEPS_TOTAL = 3;
@@ -1018,9 +1018,9 @@
     return card;
   }
 
-  /* נקודת הכניסה להרגל אחד מהטאב. ב-Task 5 היא תפנה לדף התוכנית;
-     עד אז היא פותחת את מסך העריכה הקיים. */
-  function openHabitDetail(id) { openHab(id); }
+  /* נקודת הכניסה להרגל אחד מהטאב: התוכנית, ולא מסך העריכה.
+     מה שהלקוח בנה הוא הדבר שרוצים לחזור אליו, ולא טופס. */
+  function openHabitDetail(id) { openPlanView(id); }
 
   /* ---------- מסלול בניית ההרגל ----------
      שש השאלות הן נתונים, והמסך מצייר את השלב הנוכחי. כל `hint` הוא
@@ -1379,6 +1379,9 @@
     return { id: null, name: "", identity: HAB_ID_LEAD, kind: "add", days: [] };
   }
 
+  // מאיפה נפתח מסך העריכה — ולשם כפתור החזרה מחזיר
+  var habBackTo = "home";
+
   function openHab(id) {
     var found = null;
     habits.forEach(function (h) { if (h.id === id) found = h; });
@@ -1481,7 +1484,7 @@
       p_active:   true
     })
       .then(loadHabits)
-      .then(function () { habEdit = null; renderHome(false, false); })
+      .then(function () { habEdit = null; leaveHab(); })
       .catch(function () {
         el("hab-save").disabled = false;
         el("hab-note").textContent = "לא נשמר. תנסה שוב בעוד רגע.";
@@ -1496,7 +1499,7 @@
     btn.disabled = true;
     rpc("app_delete_habit", { p_code: state.code, p_id: habEdit.id })
       .then(loadHabits)
-      .then(function () { btn.disabled = false; habEdit = null; renderHome(false, false); })
+      .then(function () { btn.disabled = false; habEdit = null; habBackTo = "home"; leaveHab(); })
       .catch(function () {
         btn.disabled = false;
         el("hab-note").textContent = "לא נמחק. תנסה שוב בעוד רגע.";
@@ -1514,9 +1517,10 @@
 
     el("habits-add").addEventListener("click", function () {
       if (taskOpen("plan")) { openPlan(); return; }
+      habBackTo = "habits";
       openHab(null);
     });
-    el("hab-back").addEventListener("click", function () { habEdit = null; renderHome(false, false); });
+    el("hab-back").addEventListener("click", function () { habEdit = null; leaveHab(); });
     el("hab-save").addEventListener("click", saveHab);
     el("hab-del").addEventListener("click", delHab);
 
@@ -1532,6 +1536,192 @@
     ["hab-name", "hab-identity"].forEach(function (id) {
       el(id).addEventListener("input", renderHabNote);
     });
+  }
+
+  function leaveHab() {
+    if (habBackTo === "planview" && planView) { openPlanView(planView); return; }
+    if (habBackTo === "habits") { habBackTo = "home"; renderHabitsTab(); show("habits"); return; }
+    renderHome(false, false);
+  }
+
+  /* ---------- דף התוכנית ----------
+     מה שהלקוח בנה במסלול, שורה לכל כלי, וכל שורה ניתנת
+     לשינוי במקום. שורה שלא נענתה מציגה את השאלה עצמה — כלי
+     שעוד לא השתמשו בו הוא הזמנה, לא חור בתוכנית. */
+  var PLAN_LINES = PLAN_STEPS.filter(function (st) {
+    return st.key !== "identity" && st.key !== "name";
+  });
+
+  var planView = null;
+  var planLineKey = null;
+
+  function planViewHabit() {
+    var found = null;
+    habits.forEach(function (h) { if (h.id === planView) found = h; });
+    return found;
+  }
+
+  function openPlanView(id) {
+    planView = id;
+    planLineKey = null;
+    if (!planViewHabit()) { renderHabitsTab(); show("habits"); return; }
+    show("planview");
+    renderPlanView();
+  }
+
+  function planLine(st, h) {
+    var row = document.createElement("div");
+    row.className = "plan-line";
+
+    var head = document.createElement("div");
+    head.className = "plan-line-head";
+
+    var tool = document.createElement("span");
+    tool.className = "plan-line-tool";
+    tool.textContent = st.tool;
+    head.appendChild(tool);
+
+    var val = String(h[st.key] || "").trim();
+
+    if (planLineKey !== st.key) {
+      var edit = document.createElement("button");
+      edit.className = "plan-line-edit";
+      edit.type = "button";
+      edit.textContent = val ? "לשנות" : "למלא";
+      edit.addEventListener("click", function () { planLineKey = st.key; renderPlanView(); });
+      head.appendChild(edit);
+    }
+
+    row.appendChild(head);
+
+    if (planLineKey === st.key) {
+      var f = document.createElement("input");
+      f.className = "field";
+      f.type = "text";
+      f.maxLength = 120;
+      f.value = val;
+      f.placeholder = st.placeholder || "";
+      row.appendChild(f);
+
+      var acts = document.createElement("div");
+      acts.className = "plan-line-acts";
+
+      var ok = document.createElement("button");
+      ok.className = "btn soft";
+      ok.type = "button";
+      ok.textContent = "לשמור";
+      ok.addEventListener("click", function () { savePlanLine(st.key, f.value); });
+      acts.appendChild(ok);
+
+      var no = document.createElement("button");
+      no.className = "btn quiet";
+      no.type = "button";
+      no.textContent = "ביטול";
+      no.addEventListener("click", function () { planLineKey = null; renderPlanView(); });
+      acts.appendChild(no);
+
+      row.appendChild(acts);
+      setTimeout(function () { f.focus(); }, 0);
+      return row;
+    }
+
+    var p = document.createElement("p");
+    p.className = "plan-line-val" + (val ? "" : " plan-line-ask");
+    p.textContent = val || st.q;
+    row.appendChild(p);
+
+    return row;
+  }
+
+  function renderPlanView() {
+    var h = planViewHabit();
+    if (!h) { renderHabitsTab(); show("habits"); return; }
+
+    var ident = String(h.identity || "").trim();
+    el("planview-identity").textContent = ident;
+    el("planview-identity").hidden = !ident;
+    el("planview-name").textContent = h.name || "";
+
+    var target = h.target || habTarget(habDays(h));
+    var done = h.done_count || 0;
+    el("planview-fill").style.width =
+      (target ? Math.min(100, Math.round(done / target * 100)) : 0) + "%";
+    el("planview-count").textContent =
+      done + " מתוך " + target + " · " + habWhen(h);
+
+    var host = el("planview-rows");
+    host.innerHTML = "";
+    PLAN_LINES.forEach(function (st) { host.appendChild(planLine(st, h)); });
+
+    el("planview-note").textContent = "";
+  }
+
+  /* עריכת שורה שולחת את כל ההרגל ולא רק את השדה, כי זו אותה
+     פונקציה ששומרת הרגל חדש. השאר נשלח כמו שהוא. */
+  function savePlanLine(key, value) {
+    var h = planViewHabit();
+    if (!h) return;
+
+    el("planview-note").textContent = "שומר…";
+
+    var p = {
+      p_code:        state.code,
+      p_id:          h.id,
+      p_name:        h.name,
+      p_identity:    h.identity || "",
+      p_kind:        h.kind || "add",
+      p_days:        habDays(h),
+      p_target:      h.target || habTarget(habDays(h)),
+      p_active:      h.active !== false,
+      p_when_where:  h.when_where || "",
+      p_anchor:      h.anchor || "",
+      p_environment: h.environment || "",
+      p_starter:     h.starter || ""
+    };
+    p["p_" + key] = String(value || "").trim();
+
+    rpc("app_save_habit", p)
+      .then(loadHabits)
+      .then(function () { planLineKey = null; renderPlanView(); })
+      .catch(function () {
+        el("planview-note").textContent = "לא נשמר. תנסה שוב בעוד רגע.";
+      });
+  }
+
+  function delPlanHabit() {
+    var h = planViewHabit();
+    if (!h) return;
+    if (!window.confirm("למחוק את ההרגל? גם הימים שסימנת יימחקו.")) return;
+
+    var btn = el("planview-del");
+    btn.disabled = true;
+    rpc("app_delete_habit", { p_code: state.code, p_id: h.id })
+      .then(loadHabits)
+      .then(function () {
+        btn.disabled = false;
+        planView = null;
+        renderHabitsTab();
+        show("habits");
+      })
+      .catch(function () {
+        btn.disabled = false;
+        el("planview-note").textContent = "לא נמחק. תנסה שוב בעוד רגע.";
+      });
+  }
+
+  // אותה עטיפה כמו כל בלוק האזנות כאן
+  if (el("planview-back") && el("planview-edit") && el("planview-del")) {
+    el("planview-back").addEventListener("click", function () {
+      planView = null;
+      renderHabitsTab();
+      show("habits");
+    });
+    el("planview-edit").addEventListener("click", function () {
+      if (!planView) return;
+      habBackTo = "planview";
+      openHab(planView);
+    });
+    el("planview-del").addEventListener("click", delPlanHabit);
   }
 
   /* ================= משימות ================= */
