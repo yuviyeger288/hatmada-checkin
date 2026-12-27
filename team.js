@@ -404,7 +404,7 @@
           .select("day,attended,blockers,decided,created_at")
           .eq("client_id", c.id)
           .order("day", { ascending: false })
-          .limit(21),
+          .limit(400),
         sb.from("checkin_voice")
           .select("day,slot,secs")
           .eq("client_id", c.id)

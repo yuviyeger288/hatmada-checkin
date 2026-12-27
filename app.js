@@ -4013,7 +4013,7 @@
       var id = encodeURIComponent(c.id);
       Promise.all([
         apiGet("checkins?select=day,attended,blockers,decided&client_id=eq." + id +
-               "&order=day.desc&limit=21"),
+               "&order=day.desc&limit=400"),
         // אם טבלת ההקלטות לא נגישה, היומן נטען בכל זאת, רק בלי השמעה.
         apiGet("checkin_voice?select=day,slot,secs&client_id=eq." + id)
           .catch(function () { return []; })
