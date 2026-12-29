@@ -1,11 +1,12 @@
 /* מטמין את המעטפת בלבד. הנתונים תמיד מהרשת. */
-var CACHE = "bh-shell-v55";
+var CACHE = "bh-shell-v56";
 var SHELL = [
   "./",
   "index.html",
   "deck.html",
   "styles.css",
   "app.js",
+  "admin.js",
   "voice.js",
   "push.js",
   "config.js",
