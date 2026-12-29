@@ -60,7 +60,9 @@
       <button id="welcome-next" class="btn ghost">סיימתי, אפשר להמשיך</button>
     </section>
 
-    <!-- ====== מסך קוד ====== -->
+    <!-- ====== מסך קוד ======
+         לא בשימוש מ-29-12. נשאר בדף רק בשביל app.js ישן במטמון, שתולה
+         עליו האזנות ונופל בלעדיו. אפשר למחוק בעדכון הבא. -->
     <section id="gate" class="screen" hidden>
       <h1 class="title">בונים התמדה</h1>
       <p class="sub">הכנס את הקוד שקיבלת.</p>
@@ -83,7 +85,7 @@
              autocomplete="current-password" placeholder="סיסמה">
       <p id="login-msg" class="msg" hidden></p>
       <button id="login-go" class="btn">כניסה</button>
-      <button id="login-to-gate" class="btn ghost" type="button">יש לי קוד</button>
+      <button id="login-to-gate" class="btn ghost" type="button" hidden>יש לי קוד</button>
     </section>
 
     <!-- ====== ניהול ======
@@ -95,7 +97,33 @@
         <button id="admin-out" class="linkout" type="button">יציאה</button>
       </div>
       <h1 class="title">הלקוחות שלי</h1>
-      <div id="admin-list"></div>
+      <div id="admin-list" class="a-list"></div>
+      <button id="admin-add" class="btn soft" type="button" hidden>+ לקוח חדש</button>
+    </section>
+
+    <!-- ====== ניהול · לקוח אחד ====== -->
+    <section id="adminone" class="screen top" hidden>
+      <button id="adminone-back" class="back" type="button">← הלקוחות</button>
+      <h1 class="title" id="adminone-name"></h1>
+      <div id="adminone-tabs" class="a-tabs">
+        <button type="button" data-atab="log">יומן</button>
+        <button type="button" data-atab="tasks">שיעורים</button>
+        <button type="button" data-atab="habits">הרגלים</button>
+        <button type="button" data-atab="rems">תזכורות</button>
+        <button type="button" data-atab="info">פרטים</button>
+      </div>
+      <div id="atab-log"></div>
+      <div id="atab-tasks" hidden></div>
+      <div id="atab-habits" hidden></div>
+      <div id="atab-rems" hidden></div>
+      <div id="atab-info" hidden></div>
+    </section>
+
+    <!-- ====== ניהול · לקוח חדש ====== -->
+    <section id="adminnew" class="screen top" hidden>
+      <button id="adminnew-back" class="back" type="button">← הלקוחות</button>
+      <h1 class="title">לקוח חדש</h1>
+      <div id="adminnew-body"></div>
     </section>
 
     <!-- ====== שאלה 1 ====== -->

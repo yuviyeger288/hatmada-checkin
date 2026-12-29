@@ -835,13 +835,29 @@ body.has-tabs #app{
 .a-who{font-size:14px;font-weight:700;color:var(--text-muted)}
 .a-bar .linkout{margin:0;padding:4px 6px}
 
-.a-card{
-  background:var(--card);border:1px solid var(--card-border);border-radius:var(--r-lg);
-  padding:16px;margin-bottom:14px;display:flex;flex-direction:column;gap:11px;
+.a-name{margin:0;font-size:18px;font-weight:800;overflow-wrap:anywhere}
+
+/* הרשימה: שורה לכל לקוח */
+.a-list{display:flex;flex-direction:column;gap:10px;width:100%}
+.a-item{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;
+  font:inherit;color:inherit;text-align:right;cursor:pointer;
+  background:var(--card);border:1px solid var(--card-border);border-radius:var(--r-lg);padding:14px 16px;
 }
-.a-top{display:flex;flex-direction:column;gap:3px}
-.a-name{margin:0;font-size:20px;font-weight:800}
-.a-dest{margin:0;font-size:14px;font-weight:700;color:var(--primary-dark)}
+.a-item:active{background:var(--card-selected)}
+.a-item-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.a-item-sub{font-size:14px;color:var(--text-muted);overflow-wrap:anywhere}
+.a-item-gap{font-size:14px;font-weight:700;color:var(--text-muted);white-space:nowrap}
+.a-item-gap.warn{color:var(--primary-dark)}
+
+/* חמש הלשוניות נכנסות בשורה אחת ברוחב טלפון */
+.a-tabs{display:flex;gap:4px;width:100%}
+.a-tabs button{
+  flex:1 1 auto;min-width:0;font:inherit;font-size:14px;font-weight:700;padding:9px 4px;cursor:pointer;
+  color:var(--text-muted);background:var(--card);border:1px solid var(--card-border);border-radius:var(--r-md);
+}
+.a-tabs button[aria-pressed="true"]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+#adminone > div,#adminnew > div{width:100%}
 
 .a-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px}
 .a-stat{background:var(--background);border-radius:var(--r-md);padding:9px 11px;display:flex;flex-direction:column;gap:2px}
@@ -937,6 +953,29 @@ body.has-tabs #app{
   border-top:1px solid var(--card-border);
 }
 .a-remform .field{font-size:16px;padding:10px 12px}
+
+/* ---------- טופס לקוח ---------- */
+.a-form{display:flex;flex-direction:column;gap:12px;width:100%;padding-bottom:22px}
+.a-form + .a-form{border-top:1px solid var(--card-border);padding-top:20px}
+.a-form h2{margin:0;font-size:17px;font-weight:800}
+.a-form p{margin:0}
+.a-f{display:flex;flex-direction:column;gap:5px;min-width:0}
+.a-f > span{font-size:14px;font-weight:700;color:var(--text-muted)}
+.a-f .field{font-size:16px;padding:10px 12px;width:100%;min-width:0}
+.a-f .field[dir="ltr"]{text-align:left}
+.a-f .a-err{font-size:14px;font-weight:700;color:var(--primary-dark)}
+.a-f .a-err:empty{display:none}
+.a-hint{font-size:14px;color:var(--text-muted);line-height:1.5}
+.a-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.a-lock{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;
+  font:inherit;font-size:15px;text-align:right;color:inherit;cursor:pointer;
+  background:none;border:0;border-bottom:1px solid var(--card-border);padding:9px 0;
+}
+.a-share{
+  margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:16px;line-height:1.7;
+  background:var(--card);border:1px solid var(--card-border);border-radius:var(--r-md);padding:14px;
+}
 
 /* ---------- כרטיס הרגל ----------
    אותה משפחה של כרטיס האימון, בגוון חם ובצורה שטוחה: האימון הוא קו

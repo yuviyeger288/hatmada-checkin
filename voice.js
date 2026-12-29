@@ -189,7 +189,7 @@
   function start(slot) {
     if (rec) stop();
 
-    if (!clientCode())  { fail(slot, "צריך להיכנס עם הקוד לפני שמקליטים."); return; }
+    if (!clientCode())  { fail(slot, "צריך להיכנס לפני שמקליטים."); return; }
     if (!supported())   { fail(slot, "המכשיר הזה לא מאפשר הקלטה. אפשר לכתוב."); return; }
 
     st[slot] = { view: "asking" };

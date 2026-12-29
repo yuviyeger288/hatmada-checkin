@@ -21,7 +21,7 @@
   function mine(base) { return base + "." + (state.code || "-"); }
 
   var el = function (id) { return document.getElementById(id); };
-  var screens = ["welcome", "gate", "login", "admin", "home", "days", "q1", "q2", "q3",
+  var screens = ["welcome", "gate", "login", "admin", "adminone", "adminnew", "home", "days", "q1", "q2", "q3",
                  "tasks", "habits", "board", "loop", "stack", "env", "bundle", "twomin", "track",
                  "rem", "hab", "plan", "plandone", "planview", "deck", "loading"];
 
@@ -200,16 +200,6 @@
     if (h) { h.textContent = w.name; h.hidden = !w.name; }
   }
 
-  /* ================= מסך הקוד ================= */
-
-  function openGate(message) {
-    var msg = el("gate-msg");
-    if (message) { msg.textContent = message; msg.hidden = false; }
-    else { msg.hidden = true; }
-    show("gate");
-    el("gate-code").focus();
-  }
-
   /* ================= כניסה עם שם משתמש =================
      הכניסה לא מחליפה את הקוד — היא מסתיימת בו. מי שנכנס עם שם משתמש
      מקבל את הקוד שלו מהשרת, ומשם האפליקציה עובדת בדיוק כמו תמיד:
@@ -269,8 +259,9 @@
     });
   }
 
-  el("gate-to-login").addEventListener("click", function () { openLogin(); });
-  el("login-to-gate").addEventListener("click", function () { openGate(); });
+  /* מסך הקוד ירד (יובל, 29-12): נכנסים עם שם משתמש וסיסמה. הקוד עצמו
+     ממשיך לעבוד מאחור — קישור ?c= ומכשיר שכבר מחובר לא מושפעים. */
+  if (el("login-to-gate")) el("login-to-gate").hidden = true;
 
   el("login-pass").addEventListener("keydown", function (e) {
     if (e.key === "Enter") el("login-go").click();
@@ -299,22 +290,12 @@
       });
   });
 
-  el("gate-go").addEventListener("click", function () {
-    var v = el("gate-code").value.trim().toLowerCase();
-    if (!v) return;
-    tryCode(v);
-  });
-
-  el("gate-code").addEventListener("keydown", function (e) {
-    if (e.key === "Enter") el("gate-go").click();
-  });
-
   function tryCode(code) {
     show("loading");
     rpc("app_get_client", { p_code: code })
       .then(function (rows) {
         if (!rows || !rows.length) {
-          openGate("הקוד הזה לא מוכר לי. תבדוק שוב, או תשאל את יובל.");
+          openLogin("הקישור הזה לא מוכר לי. תיכנס עם שם המשתמש והסיסמה, או תשאל את יובל.");
           return;
         }
         state.code = code;
@@ -327,9 +308,9 @@
       })
       .catch(function (err) {
         if (err && err.message === "no-config") {
-          openGate("האתר עוד לא חובר לנתונים.");
+          openLogin("האתר עוד לא חובר לנתונים.");
         } else {
-          openGate("אין חיבור כרגע. תנסה שוב בעוד רגע.");
+          openLogin("אין חיבור כרגע. תנסה שוב בעוד רגע.");
         }
       });
   }
@@ -3556,7 +3537,7 @@
      לוח ההרגלים ולולאת ההרגל נשארו בינתיים בדף הצוות. */
 
   var KEY_REFRESH = "bh.refresh";
-  var session = { token: null };
+  var session = { token: null, isAdmin: false };
 
   // התווית היא שם השאלה עצמה, ולא "הקלטה 1" ו"הקלטה 2": כששומעים
   // הקלטה צריך לדעת על מה היא עונה.
@@ -3568,17 +3549,47 @@
     none: { cls: "none", word: "logNone" }
   };
 
-  function apiGet(path) {
+  /* הטוקן פג אחרי שעה. 401 מחדש אותו פעם אחת ושולח שוב, כדי שטופס
+     שנשאר פתוח לא יאבד את מה שהוקלד בו. בקשות שנכשלו יחד חולקות
+     חידוש אחד: Supabase מחליף את טוקן הרענון בכל שימוש. */
+  var renewing = null;
+  function renew() {
+    if (!renewing) {
+      renewing = refreshSession(lsGet(KEY_REFRESH)).then(function (b) {
+        session.token = b.access_token;
+        if (b.refresh_token) lsSet(KEY_REFRESH, b.refresh_token);
+      });
+      var done = function () { renewing = null; };
+      renewing.then(done, done);
+    }
+    return renewing;
+  }
+
+  function authed(path, method, body, extra) {
     var cfg = window.CONFIG || {};
-    return fetch(base() + "/rest/v1/" + path, {
-      headers: {
-        "apikey": cfg.SUPABASE_ANON_KEY,
-        "Authorization": "Bearer " + session.token
-      }
-    }).then(function (r) {
+    function go() {
+      var h = { "apikey": cfg.SUPABASE_ANON_KEY, "Authorization": "Bearer " + session.token };
+      if (body) h["Content-Type"] = "application/json";
+      Object.keys(extra || {}).forEach(function (k) { h[k] = extra[k]; });
+      return fetch(base() + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined });
+    }
+    return go().then(function (r) {
+      if (r.status !== 401 || !lsGet(KEY_REFRESH)) return r;
+      return renew().then(go, function () { return r; });
+    });
+  }
+
+  function apiGet(path) {
+    return authed("/rest/v1/" + path, "GET").then(function (r) {
       if (!r.ok) throw new Error("http-" + r.status);
       return r.json();
     });
+  }
+
+  /* פונקציית שרת. מחזירה את גוף התשובה גם כשהיא סירוב, כי שם כתובה
+     הסיבה. נכשלת רק כשאין תשובה, כלומר כשלא ידוע מה קרה בשרת. */
+  function apiFn(name, body) {
+    return authed("/functions/v1/" + name, "POST", body).then(function (r) { return r.json(); });
   }
 
   /* כתיבה מדף הניהול. בלי פונקציה חדשה במסד: הטוקן של המחובר נשלח
@@ -3586,21 +3597,11 @@
      הלקוח הזה שלו. לקוח שאינו מלווה מקבל כאן 403, לא מסך חסום
      שאפשר לעקוף. */
   function apiSend(method, path, body) {
-    var cfg = window.CONFIG || {};
-    var init = {
-      method: method,
-      headers: {
-        "apikey": cfg.SUPABASE_ANON_KEY,
-        "Authorization": "Bearer " + session.token,
-        "Content-Type": "application/json",
-        "Prefer": "return=representation"
-      }
-    };
-    if (body) init.body = JSON.stringify(body);
-    return fetch(base() + "/rest/v1/" + path, init).then(function (r) {
-      if (!r.ok) throw new Error("http-" + r.status);
-      return r.status === 204 ? null : r.json();
-    });
+    return authed("/rest/v1/" + path, method, body, { "Prefer": "return=representation" })
+      .then(function (r) {
+        if (!r.ok) throw new Error("http-" + r.status);
+        return r.status === 204 ? null : r.json();
+      });
   }
 
   function node(tag, cls, text) {
@@ -4034,137 +4035,216 @@
     reload();
   }
 
-  function adminCard(c) {
-    var card = node("div", "a-card");
+  /* ההרגלים הנוספים של הלקוח, לקריאה. הם שלו, והוא עורך אותם. */
+  function aHabits(box, clientId) {
+    return apiGet("habits?select=*&client_id=eq." + encodeURIComponent(clientId) + "&order=created_at.asc")
+      .then(function (list) {
+        if (!list.length) return [list, []];
+        return apiGet("habit_days?select=habit_id&habit_id=in.(" +
+                      list.map(function (h) { return h.id; }).join(",") + ")")
+          .then(function (days) { return [list, days]; });
+      })
+      .then(function (res) {
+        return function () {
+          box.innerHTML = "";
+          if (!res[0].length) {
+            box.appendChild(node("p", "a-empty", "עוד אין הרגלים נוספים."));
+            return;
+          }
+          res[0].forEach(function (h) {
+            var n = res[1].filter(function (d) { return d.habit_id === h.id; }).length;
+            var row = node("div", "a-row");
+            var top = node("div", "a-row-top");
+            top.appendChild(node("span", "a-day", h.name));
+            top.appendChild(node("span", "a-tag " + (h.active === false ? "yes" : "none"),
+              h.active === false ? "סיים" : h.kind === "stop" ? "מוריד אותו" : "בונה אותו"));
+            row.appendChild(top);
+            row.appendChild(node("p", "a-said",
+              n + " מתוך " + (h.target || habTarget(habDays(h))) + " \u00b7 " + habWhen(h)));
+            PLAN_STEPS.forEach(function (st) {
+              var v = String(h[st.key] || "").trim();
+              if (st.key !== "name" && v) row.appendChild(aSaid(st.tool, v));
+            });
+            box.appendChild(row);
+          });
+        };
+      });
+  }
 
-    var top = node("div", "a-top");
-    top.appendChild(node("h2", "a-name", c.first_name));
-    if (c.destination) top.appendChild(node("p", "a-dest", c.destination));
-    card.appendChild(top);
+  var A_STALE = "צריך לסגור ולפתוח את האפליקציה.";
 
-    var total = (c.weekly_target || 5) * (c.program_weeks || 8);
-    var gap   = aGap(c.last_day);
-    var late  = gap !== "היום" && gap !== "אתמול";
+  function aLate(last) {
+    var gap = aGap(last);
+    return gap !== "היום" && gap !== "אתמול";
+  }
 
+  function aStats(c) {
     var stats = node("div", "a-stats");
     stats.appendChild(aStat("השבוע \u00b7 מראשון", c.attended_week + " / " + (c.weekly_target || 5)));
-    stats.appendChild(aStat("בסך הכול", c.attended_total + " / " + total));
+    stats.appendChild(aStat("בסך הכול", c.attended_total + " / " + (c.weekly_target || 5) * (c.program_weeks || 8)));
     stats.appendChild(aStat("דיווחים השבוע", String(c.reported_week)));
-    stats.appendChild(aStat("דיווח אחרון", gap, late));
-    card.appendChild(stats);
+    stats.appendChild(aStat("דיווח אחרון", aGap(c.last_day), aLate(c.last_day)));
+    return stats;
+  }
 
-    var log = node("div", "a-log");
-    log.hidden = true;
-
-    var shut = "מה הוא כתב והקליט \u2193";
-    var btn  = node("button", "a-toggle", shut);
-    btn.type = "button";
-    var loaded = false;
-
-    btn.addEventListener("click", function () {
-      if (!log.hidden) { log.hidden = true; btn.textContent = shut; return; }
-      log.hidden = false;
-      btn.textContent = "סגור \u2191";
-      if (loaded) return;
-      loaded = true;
-      log.innerHTML = "";
-      log.appendChild(node("p", "a-empty", "טוען\u2026"));
-
+  /* מה כל לשונית טוענת. כל אחת מחזירה פונקציה שמציירת, ולא מציירת
+     בעצמה: בין הבקשה לתשובה אפשר כבר לעבור ללקוח אחר, ואז מה שחזר
+     נזרק במקום להיכתב בדף של מישהו אחר. */
+  var A_TABS = {
+    log: function (box, c) {
       var id = encodeURIComponent(c.id);
-      Promise.all([
+      return Promise.all([
         apiGet("checkins?select=day,attended,blockers,decided&client_id=eq." + id +
                "&order=day.desc&limit=400"),
         // אם טבלת ההקלטות לא נגישה, היומן נטען בכל זאת, רק בלי השמעה.
         apiGet("checkin_voice?select=day,slot,secs&client_id=eq." + id)
           .catch(function () { return []; })
       ]).then(function (res) {
-        aLog(log, res[0] || [], res[1] || [], c.id, habitWords(c.habit_name));
-      }).catch(function () {
-        log.innerHTML = "";
-        log.appendChild(node("p", "a-empty", "לא הצלחתי לטעון."));
+        return function () {
+          var log = node("div");
+          aLog(log, res[0] || [], res[1] || [], c.id, habitWords(c.habit_name));
+          box.innerHTML = "";
+          box.appendChild(aStats(c));
+          box.appendChild(log);
+        };
       });
-    });
-
-    card.appendChild(btn);
-    card.appendChild(log);
-
-    var tbox = node("div", "a-log");
-    tbox.hidden = true;
-
-    var tShut = "מה הוא עשה בשיעורים \u2193";
-    var tBtn  = node("button", "a-toggle", tShut);
-    tBtn.type = "button";
-    var tLoaded = false;
-
-    tBtn.addEventListener("click", function () {
-      if (!tbox.hidden) { tbox.hidden = true; tBtn.textContent = tShut; return; }
-      tbox.hidden = false;
-      tBtn.textContent = "סגור \u2191";
-      if (tLoaded) return;
-      tLoaded = true;
-      tbox.innerHTML = "";
-      tbox.appendChild(node("p", "a-empty", "טוען\u2026"));
-
-      var cid = encodeURIComponent(c.id);
-      Promise.all([
-        apiGet("answers?select=task_key,data,done&client_id=eq." + cid),
+    },
+    tasks: function (box, c) {
+      var id = encodeURIComponent(c.id);
+      return Promise.all([
+        apiGet("answers?select=task_key,data,done&client_id=eq." + id),
         // לוח ההרגלים בטבלה נפרדת. אם היא לא נגישה, השאר עדיין נטען.
-        apiGet("boards?select=items,phase&client_id=eq." + cid)
+        apiGet("boards?select=items,phase&client_id=eq." + id)
           .catch(function () { return []; })
       ]).then(function (res) {
-        aTasks(tbox, res[0] || [], (res[1] || [])[0] || null, habitWords(c.habit_name));
-      }).catch(function () {
-        tbox.innerHTML = "";
-        tbox.appendChild(node("p", "a-empty", "לא הצלחתי לטעון."));
+        return function () {
+          aTasks(box, res[0] || [], (res[1] || [])[0] || null, habitWords(c.habit_name));
+        };
       });
+    },
+    habits: function (box, c) { return aHabits(box, c.id); },
+    rems: function (box, c) {
+      return Promise.resolve(function () { aRemBlock(box, c.id); });
+    },
+    info: function (box, c) {
+      return Promise.resolve(function () {
+        box.innerHTML = "";
+        if (!window.adminUI) { box.appendChild(node("p", "a-empty", A_STALE)); return; }
+        window.adminUI.details(box, c, adminDeps(function () {
+          el("adminone-name").textContent = c.first_name;
+          // היומן מראה את היעד ואת הנוסח לפי ההרגל, ולכן נטען מחדש
+          aPane.loaded = { info: true };
+        }));
+      });
+    }
+  };
+
+  var aPane = { turn: 0, client: null, loaded: {} };
+
+  function adminDeps(onSaved) {
+    return {
+      node: node, today: today, isAdmin: session.isAdmin, get: apiGet, send: apiSend,
+      call: function (body) { return apiFn("admin-client", body); },
+      onSaved: onSaved
+    };
+  }
+
+  function openTab(key) {
+    Array.prototype.slice.call(el("adminone-tabs").children).forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-atab") === key ? "true" : "false");
     });
+    Object.keys(A_TABS).forEach(function (k) { el("atab-" + k).hidden = k !== key; });
 
-    card.appendChild(tBtn);
-    card.appendChild(tbox);
-
-    var rbox = node("div", "a-log");
-    rbox.hidden = true;
-
-    var rShut = "התזכורות שלו ↓";
-    var rBtn  = node("button", "a-toggle", rShut);
-    rBtn.type = "button";
-    var rLoaded = false;
-
-    rBtn.addEventListener("click", function () {
-      if (!rbox.hidden) { rbox.hidden = true; rBtn.textContent = rShut; return; }
-      rbox.hidden = false;
-      rBtn.textContent = "סגור ↑";
-      if (rLoaded) return;
-      rLoaded = true;
-      aRemBlock(rbox, c.id);
+    if (aPane.loaded[key]) return;
+    aPane.loaded[key] = true;
+    var turn = aPane.turn, box = el("atab-" + key);
+    box.innerHTML = "";
+    box.appendChild(node("p", "a-empty", "טוען\u2026"));
+    A_TABS[key](box, aPane.client).then(function (draw) {
+      if (turn === aPane.turn) draw();
+    }).catch(function () {
+      if (turn !== aPane.turn) return;
+      aPane.loaded[key] = false;      // לחיצה נוספת על הלשונית מנסה שוב
+      box.innerHTML = "";
+      box.appendChild(node("p", "a-empty", "לא הצלחתי לטעון."));
     });
+  }
 
-    card.appendChild(rBtn);
-    card.appendChild(rbox);
-    return card;
+  function openClient(client, tab) {
+    aPane = { turn: aPane.turn + 1, client: client, loaded: {} };
+    Object.keys(A_TABS).forEach(function (k) { el("atab-" + k).innerHTML = ""; });
+    el("adminone-name").textContent = client.first_name;
+    show("adminone");
+    openTab(tab || "log");
+  }
+
+  function adminItem(c) {
+    var b = node("button", "a-item");
+    b.type = "button";
+    var main = node("span", "a-item-main");
+    main.appendChild(node("span", "a-name", c.first_name));
+    main.appendChild(node("span", "a-item-sub",
+      (habitWords(c.habit_name).name || "אימון") + " \u00b7 " + c.attended_week +
+      " מתוך " + (c.weekly_target || 5) + " השבוע"));
+    b.appendChild(main);
+    b.appendChild(node("span", "a-item-gap" + (aLate(c.last_day) ? " warn" : ""), aGap(c.last_day)));
+    b.addEventListener("click", function () { openClient(c); });
+    return b;
   }
 
   function renderAdmin() {
     var box = el("admin-list");
     box.innerHTML = "";
+    if (!el("adminone")) { box.appendChild(node("p", "a-empty", A_STALE)); return; }
+    el("admin-add").hidden = !session.isAdmin;
     box.appendChild(node("p", "a-empty", "טוען\u2026"));
 
-    apiGet("client_summary?select=*")
-      .then(function (rows) {
-        box.innerHTML = "";
-        if (!rows || !rows.length) {
-          box.appendChild(node("p", "a-empty", "עוד אין לקוחות."));
-          return;
-        }
-        rows.sort(function (x, y) {
-          return String(x.first_name || "").localeCompare(String(y.first_name || ""), "he");
-        });
-        rows.forEach(function (c) { box.appendChild(adminCard(c)); });
-      })
-      .catch(function () {
-        box.innerHTML = "";
-        box.appendChild(node("p", "a-empty", "לא הצלחתי לטעון את הלקוחות."));
+    Promise.all([
+      apiGet("client_summary?select=*"),
+      apiGet("clients?select=id,habit_name,login_name,start_date,identity_sentence,user_id")
+    ]).then(function (res) {
+      var more = {};
+      res[1].forEach(function (r) { more[r.id] = r; });
+      var rows = res[0].map(function (r) { return Object.assign({}, r, more[r.id]); });
+
+      box.innerHTML = "";
+      if (!rows.length) {
+        box.appendChild(node("p", "a-empty", "עוד אין לקוחות."));
+        return;
+      }
+      rows.sort(function (x, y) {
+        return String(x.first_name || "").localeCompare(String(y.first_name || ""), "he");
       });
+      rows.forEach(function (c) { box.appendChild(adminItem(c)); });
+    }).catch(function () {
+      box.innerHTML = "";
+      box.appendChild(node("p", "a-empty", "לא הצלחתי לטעון את הלקוחות."));
+    });
+  }
+
+  function backToClients() {
+    aPane.turn++;                    // תשובה שעוד בדרך כבר לא רלוונטית
+    show("admin");
+    renderAdmin();
+  }
+
+  if (el("adminone") && el("adminnew") && el("admin-add")) {
+    el("adminone-back").addEventListener("click", backToClients);
+    Array.prototype.slice.call(el("adminone-tabs").children).forEach(function (b) {
+      b.addEventListener("click", function () { openTab(b.getAttribute("data-atab")); });
+    });
+    el("adminnew-back").addEventListener("click", function () {
+      el("adminnew-body").innerHTML = "";      // הסיסמה לא נשארת בדף
+      backToClients();
+    });
+    el("admin-add").addEventListener("click", function () {
+      var box = el("adminnew-body");
+      box.innerHTML = "";
+      if (window.adminUI) {
+        window.adminUI.create(box, adminDeps(function () { el("adminnew-back").click(); }));
+      } else box.appendChild(node("p", "a-empty", A_STALE));
+      show("adminnew");
+    });
   }
 
   function openAdmin(sess) {
@@ -4173,7 +4253,10 @@
     lsDel(KEY_OUT);
     el("admin-who").textContent = "ניהול";
     show("admin");
-    renderAdmin();
+    // המסך רק מסתיר. מי שאינו מנהל נעצר במסד ובפונקציה.
+    return asUser("me_is_admin", session.token)
+      .catch(function () { return false; })
+      .then(function (yes) { session.isAdmin = yes === true; renderAdmin(); });
   }
 
   /* מה עושים עם טוקן של מי שמחובר: לקוח הולך למסלול שלו, מלווה
@@ -4215,6 +4298,7 @@
   el("admin-out").addEventListener("click", function () {
     if (!window.confirm("לצאת מהניהול? כדי לחזור תצטרך שם משתמש וסיסמה.")) return;
     session.token = null;
+    session.isAdmin = false;
     lsDel(KEY_REFRESH);
     lsSet(KEY_OUT, "1");     // שה-?c= שבאייקון לא יחבר לקוח במקום הניהול
     el("admin-list").innerHTML = "";
@@ -4248,8 +4332,7 @@
       return;
     }
 
-    // מי שאין לו קוד שמור מגיע למסך הכניסה, ולא למסך הקוד. מהיום
-    // לקוח חדש מקבל שם משתמש, והקוד נשאר כמוצא אחורי מאחורי כפתור.
+    // מי שאין לו קוד שמור מגיע למסך הכניסה
     if (code) { flushPending().then(function () { tryCode(code); }); return; }
     openLogin();
   }
