@@ -2,7 +2,8 @@
  *
  * הקובץ לא קורא לשרת בעצמו. app.js מעביר לו deps:
  *   node(tag, class, text) · today() · isAdmin · get(path) ·
- *   send(method, path, body) · call(body) לפונקציה admin-client · onSaved()
+ *   send(method, path, body) · call(body) לפונקציה admin-client ·
+ *   onSaved() · onLate() כשלקוח נוצר אחרי שכבר יצאו מהטופס
  *
  * מה שמוסתר כאן ממי שאינו מנהל נאכף במסד (clients_guard) ובפונקציה.
  * הסיסמה חיה בשדה ובמסך הסיום בלבד. לא נשמרת בשום מקום במכשיר. */
@@ -50,6 +51,7 @@
       return { field: "username", text: "3 עד 20 תווים: אותיות באנגלית, ספרות, נקודה או מקף." };
     }
     if (String(password).length < 8) return { field: "password", text: "לפחות 8 תווים." };
+    if (String(password).length > 72) return { field: "password", text: "עד 72 תווים." };
     return null;
   }
 
@@ -64,9 +66,16 @@
   var SAY = {
     "username-taken": "שם המשתמש הזה תפוס.",
     "not-allowed":    "רק מנהל יכול לעשות את זה.",
+    "signed-out":     "הכניסה פגה. צריך לצאת ולהיכנס שוב.",
+    "name-stuck":     "הלקוח לא נוצר, ושם המשתמש הזה נתפס. תבחר שם אחר.",
     failed:           "לא נשמר. אפשר לנסות שוב."
   };
-  function say(status) { return SAY[status] || SAY.failed; }
+  // תשובה שלא מוכרת (תקלה בדרך, למשל) לא אומרת שזה נכשל
+  function say(status) {
+    return SAY[status] || "לא ברור אם נשמר. תבדוק ברשימת הלקוחות לפני שתנסה שוב.";
+  }
+
+  var UNCLEAR_PW = "לא ברור אם נשמר. אפשר ללחוץ שוב.";
 
   function message(username, password) {
     return APP_URL + "\nשם משתמש: " + username + "\nסיסמה: " + password;
@@ -273,13 +282,14 @@
       area.appendChild(pw.wrap);
       var save = button(deps, "btn", "לשמור", function () {
         var value = pw.input.value;
-        if (value.length < 8) { fail(pw, "לפחות 8 תווים."); return; }
+        var bad = checkLogin("okay", value);
+        if (bad) { fail(pw, bad.text); return; }
         save.disabled = true;
         deps.call({ action: "set_password", client_id: client.id, password: value })
           .then(function (r) {
             if (r.status !== "ok") {
               save.disabled = false;
-              pw.err.textContent = r.field === "password" ? "הסיסמה הזאת חלשה מדי." : say(r.status);
+              pw.err.textContent = r.field === "password" ? "הסיסמה הזאת חלשה מדי." : SAY[r.status] || UNCLEAR_PW;
               return;
             }
             area.innerHTML = "";
@@ -288,7 +298,7 @@
           })
           .catch(function () {
             save.disabled = false;
-            pw.err.textContent = "לא ברור אם נשמר. אפשר ללחוץ שוב.";
+            pw.err.textContent = UNCLEAR_PW;
           });
       });
       area.appendChild(save);
@@ -327,10 +337,15 @@
       note.textContent = "יוצר\u2026";
       deps.call({ action: "create_client", client: got.row, username: name, password: pass })
         .then(function (r) {
-          if (r.status === "ok") { done(name, pass); return; }
+          if (r.status === "ok") {
+            // יצאו מהטופס לפני שהגיעה תשובה: לא מציגים סיסמה במסך אחר.
+            // הלקוח ברשימה, ואפשר לקבוע לו סיסמה חדשה בפרטים.
+            if (!box.isConnected) deps.onLate(); else done(name, pass);
+            return;
+          }
           go.disabled = false;
           note.textContent = "";
-          if (r.status === "username-taken") fail(user, say(r.status));
+          if (r.status === "username-taken" || r.status === "name-stuck") fail(user, say(r.status));
           else if (r.field === "password") fail(pw, "הסיסמה הזאת חלשה מדי.");
           else if (r.field === "username") fail(user, checkLogin("", "").text);
           else if (!(r.field && fields.fail(r.field, "הערך הזה לא התקבל."))) note.textContent = say(r.status);
@@ -338,7 +353,7 @@
         .catch(function () {
           // אין תשובה, ולכן אולי הלקוח כבר נוצר
           go.disabled = false;
-          note.textContent = "לא ברור אם נשמר. תבדוק ברשימת הלקוחות לפני שתנסה שוב.";
+          note.textContent = say();
         });
     });
     form.appendChild(go);

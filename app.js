@@ -218,8 +218,14 @@
     else { m.hidden = true; }
   }
 
-  function openLogin(message) {
+  /* retry: קוד שמור שהטעינה שלו נפלה על רשת. בלי הכפתור, מי שנכנס
+     פעם עם קישור ואין לו סיסמה היה נתקע במסך הזה. */
+  function openLogin(message, retry) {
     loginMsg(message || null);
+    if (el("login-retry")) {
+      el("login-retry").hidden = !retry;
+      el("login-retry").onclick = function () { tryCode(retry); };
+    }
     show("login");
     el("login-user").focus();
   }
@@ -310,7 +316,7 @@
         if (err && err.message === "no-config") {
           openLogin("האתר עוד לא חובר לנתונים.");
         } else {
-          openLogin("אין חיבור כרגע. תנסה שוב בעוד רגע.");
+          openLogin("אין חיבור כרגע. תנסה שוב בעוד רגע.", code);
         }
       });
   }
@@ -3555,7 +3561,10 @@
   var renewing = null;
   function renew() {
     if (!renewing) {
-      renewing = refreshSession(lsGet(KEY_REFRESH)).then(function (b) {
+      var rt = lsGet(KEY_REFRESH);
+      renewing = refreshSession(rt).then(function (b) {
+        // יצאו מהניהול בזמן החידוש: לא מחזירים את הכניסה
+        if (lsGet(KEY_REFRESH) !== rt) throw new Error("signed-out");
         session.token = b.access_token;
         if (b.refresh_token) lsSet(KEY_REFRESH, b.refresh_token);
       });
@@ -3589,7 +3598,9 @@
   /* פונקציית שרת. מחזירה את גוף התשובה גם כשהיא סירוב, כי שם כתובה
      הסיבה. נכשלת רק כשאין תשובה, כלומר כשלא ידוע מה קרה בשרת. */
   function apiFn(name, body) {
-    return authed("/functions/v1/" + name, "POST", body).then(function (r) { return r.json(); });
+    return authed("/functions/v1/" + name, "POST", body).then(function (r) {
+      return r.status === 401 ? { status: "signed-out" } : r.json();
+    });
   }
 
   /* כתיבה מדף הניהול. בלי פונקציה חדשה במסד: הטוקן של המחובר נשלח
@@ -4130,7 +4141,9 @@
       return Promise.resolve(function () {
         box.innerHTML = "";
         if (!window.adminUI) { box.appendChild(node("p", "a-empty", A_STALE)); return; }
+        var turn = aPane.turn;
         window.adminUI.details(box, c, adminDeps(function () {
+          if (turn !== aPane.turn) return;      // כבר פתוח לקוח אחר
           el("adminone-name").textContent = c.first_name;
           // היומן מראה את היעד ואת הנוסח לפי ההרגל, ולכן נטען מחדש
           aPane.loaded = { info: true };
@@ -4145,7 +4158,8 @@
     return {
       node: node, today: today, isAdmin: session.isAdmin, get: apiGet, send: apiSend,
       call: function (body) { return apiFn("admin-client", body); },
-      onSaved: onSaved
+      onSaved: onSaved,
+      onLate: function () { if (!el("admin").hidden) renderAdmin(); }
     };
   }
 
@@ -4157,8 +4171,11 @@
 
     if (aPane.loaded[key]) return;
     aPane.loaded[key] = true;
-    var turn = aPane.turn, box = el("atab-" + key);
-    box.innerHTML = "";
+    /* כל פתיחה מציירת לתוך תיבה משלה. מה שנטען מאוחר מדי, כולל טעינות
+       שהלשונית עושה בעצמה כמו בתזכורות, נכתב לתיבה שכבר לא בדף. */
+    var turn = aPane.turn, box = node("div");
+    el("atab-" + key).innerHTML = "";
+    el("atab-" + key).appendChild(box);
     box.appendChild(node("p", "a-empty", "טוען\u2026"));
     A_TABS[key](box, aPane.client).then(function (draw) {
       if (turn === aPane.turn) draw();
@@ -4170,9 +4187,17 @@
     });
   }
 
+  // גם תשובות שבדרך וגם סיסמה שהוצגה לא נשארות אחרי שיוצאים מהלקוח
+  function leaveClient() {
+    aPane = { turn: aPane.turn + 1, client: null, loaded: {} };
+    Object.keys(A_TABS).forEach(function (k) {
+      if (el("atab-" + k)) el("atab-" + k).innerHTML = "";
+    });
+  }
+
   function openClient(client, tab) {
-    aPane = { turn: aPane.turn + 1, client: client, loaded: {} };
-    Object.keys(A_TABS).forEach(function (k) { el("atab-" + k).innerHTML = ""; });
+    leaveClient();
+    aPane.client = client;
     el("adminone-name").textContent = client.first_name;
     show("adminone");
     openTab(tab || "log");
@@ -4223,7 +4248,7 @@
   }
 
   function backToClients() {
-    aPane.turn++;                    // תשובה שעוד בדרך כבר לא רלוונטית
+    leaveClient();
     show("admin");
     renderAdmin();
   }
@@ -4238,8 +4263,9 @@
       backToClients();
     });
     el("admin-add").addEventListener("click", function () {
-      var box = el("adminnew-body");
-      box.innerHTML = "";
+      var box = node("div");
+      el("adminnew-body").innerHTML = "";
+      el("adminnew-body").appendChild(box);
       if (window.adminUI) {
         window.adminUI.create(box, adminDeps(function () { el("adminnew-back").click(); }));
       } else box.appendChild(node("p", "a-empty", A_STALE));

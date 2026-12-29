@@ -57,7 +57,7 @@ export function checkInput(b: Record<string, any>): string | null {
   } else {
     return "action";
   }
-  if (typeof b.password !== "string" || b.password.length < 8) return "password";
+  if (typeof b.password !== "string" || b.password.length < 8 || b.password.length > 72) return "password";
   return null;
 }
 
@@ -84,21 +84,26 @@ function server(method: string, path: string, body?: unknown): Promise<Response>
 }
 
 /* מזהה המלווה של הקורא, רק אם הוא מנהל. Supabase Auth קובע אם הטוקן
-   אמיתי, והטבלה קובעת אם האדם מנהל. */
-async function adminCoachId(req: Request): Promise<string | null> {
+   אמיתי, והטבלה קובעת אם האדם מנהל. **401 ו-403 הן תשובות שונות:**
+   על 401 הדף מחדש את הטוקן ושולח שוב, ועל 403 אין מה לנסות. */
+const SIGNED_OUT: Answer = [401, { status: "signed-out" }];
+const NOT_ADMIN: Answer = [403, { status: "not-allowed" }];
+
+async function adminCoachId(req: Request): Promise<string | Answer> {
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!token) return null;
+  if (!token) return SIGNED_OUT;
   const who = await fetch(BASE + "/auth/v1/user", {
     headers: { "Authorization": "Bearer " + token, "apikey": PUBLIC_KEY || SECRET_KEY },
   });
-  if (!who.ok) return null;
+  if (who.status >= 500 || who.status === 429) throw new Error("auth");
+  if (!who.ok) return SIGNED_OUT;
   const uid = (await who.json()).id;
-  if (typeof uid !== "string" || !uid) return null;
+  if (typeof uid !== "string" || !uid) return SIGNED_OUT;
 
   const res = await server("GET", "/rest/v1/coaches?select=id,is_admin&user_id=eq." + encodeURIComponent(uid));
   if (!res.ok) throw new Error("coaches");
   const me = (await res.json())[0];
-  return me && me.is_admin === true ? me.id : null;
+  return me && me.is_admin === true ? me.id : NOT_ADMIN;
 }
 
 /* ---------- שתי הפעולות ---------- */
@@ -141,10 +146,19 @@ async function createClient(b: Record<string, any>, coachId: string): Promise<An
   } catch { /* מטופל למטה, יחד עם תשובת שגיאה */ }
 
   if (!row) {
-    await server("DELETE", "/auth/v1/admin/users/" + user.id);
-    return FAILED;
+    return await undo(user.id);
   }
   return [200, { status: "ok", client_id: row.id }];
+}
+
+/* מבטל יצירה שנכשלה. השורה נמחקת ראשונה: ייתכן שהיא נכתבה ורק התשובה
+   אבדה, ואז מחיקת המשתמש לבדו הייתה משאירה לקוח בלי כניסה. */
+async function undo(userId: string): Promise<Answer> {
+  const gone = (path: string) => server("DELETE", path).then((r) => r.ok, () => false);
+  if (!(await gone("/rest/v1/clients?user_id=eq." + userId))) return [500, { status: "unknown" }];
+  const user = "/auth/v1/admin/users/" + userId;
+  if ((await gone(user)) || (await gone(user))) return FAILED;
+  return [500, { status: "name-stuck" }];
 }
 
 async function setPassword(b: Record<string, any>): Promise<Answer> {
@@ -175,7 +189,7 @@ export async function handler(req: Request): Promise<Response> {
   try {
     if (!BASE || !SECRET_KEY) return say(FAILED);
     const coachId = await adminCoachId(req);
-    if (!coachId) return say([403, { status: "not-allowed" }]);
+    if (typeof coachId !== "string") return say(coachId);
 
     const body = (await req.json().catch(() => null)) || {};
     const field = checkInput(body);

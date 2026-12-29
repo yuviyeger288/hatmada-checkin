@@ -95,6 +95,7 @@
       var body = init.body ? JSON.parse(init.body) : null;
       fakeAdmin.calls.push({ method: init.method || "GET", url: url.split(".co")[1], body: body });
       var wait = 0;
+      if (url.indexOf("/functions/") > -1) wait = opts.fnDelay || 0;
       Object.keys(opts.delay).forEach(function (k) { if (url.indexOf("eq." + k) > -1) wait = opts.delay[k]; });
       return new Promise(function (res, rej) {
         setTimeout(function () { try { res(answer(url, init.method || "GET", body)); } catch (e) { rej(e); } }, wait);

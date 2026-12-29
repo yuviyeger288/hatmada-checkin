@@ -16,18 +16,18 @@ process.env.SUPABASE_ANON_KEY = "sb_publishable_test";
 
 interface Call { m: string; p: string; body: any; auth: string }
 let calls: Call[] = [];
-let coach: any[] = [], userOk = true, createStatus = 200, createBody: any = {}, insertOk = true, deleteOk = true, linked: any[] = [];
+let coach: any[] = [], userOk = 200, cleanOk = true, createStatus = 200, createBody: any = {}, insertOk = true, deleteOk = true, linked: any[] = [];
 
 globalThis.fetch = (async (url: any, init: any = {}) => {
   const p = String(url).replace("https://project.supabase.co", "");
   const m = init.method || "GET";
   calls.push({ m, p, body: init.body ? JSON.parse(init.body) : null, auth: new Headers(init.headers).get("authorization") || "" });
   const r = (s: number, b: unknown) => new Response(s === 204 ? null : JSON.stringify(b), { status: s });
-  if (p === "/auth/v1/user") return userOk ? r(200, { id: "uid-1" }) : r(401, {});
+  if (p === "/auth/v1/user") return r(userOk, { id: "uid-1" });
   if (p.startsWith("/rest/v1/coaches")) return r(200, coach);
   if (p === "/auth/v1/admin/users") return r(createStatus, createBody);
   if (p.startsWith("/auth/v1/admin/users/")) return m === "DELETE" ? r(deleteOk ? 200 : 500, {}) : r(200, {});
-  if (p.startsWith("/rest/v1/clients")) return m === "POST" ? (insertOk ? r(201, [{ id: "client-9" }]) : r(409, { message: "x" })) : r(200, linked);
+  if (p.startsWith("/rest/v1/clients")) return m === "DELETE" ? r(cleanOk ? 200 : 500, []) : m === "POST" ? (insertOk ? r(201, [{ id: "client-9" }]) : r(409, { message: "x" })) : r(200, linked);
   return r(404, {});
 }) as any;
 
@@ -40,7 +40,7 @@ for (const k of ["log", "warn", "error", "info"] as const) {
 const { handler, newCode } = await import("../functions/admin-client/index.ts");
 
 function reset(): void {
-  calls = []; coach = [{ id: "coach-1", is_admin: true }]; userOk = true; insertOk = true; deleteOk = true;
+  calls = []; coach = [{ id: "coach-1", is_admin: true }]; userOk = 200; cleanOk = true; insertOk = true; deleteOk = true;
   createStatus = 200; createBody = { id: "user-9" }; linked = [{ user_id: "user-7" }];
 }
 const SITE = "https://yuviyeger288.github.io";
@@ -68,14 +68,15 @@ reset(); check("מקור אחר", (await ask(null, { origin: "https://evil.examp
 reset(); check("גם תשובה רגילה נושאת", (await ask(create())).h.get("access-control-allow-origin"), SITE);
 
 console.log("מי מורשה");
-for (const [name, set, over] of [
-  ["בלי טוקן", () => {}, { authorization: null }], ["טוקן שנדחה", () => { userOk = false; }, {}],
-  ["מלווה רגיל", () => { coach = [{ id: "c", is_admin: false }]; }, {}], ["לא מלווה", () => { coach = []; }, {}],
-] as Array<[string, () => void, any]>)
+for (const [name, set, over, http] of [
+  ["בלי טוקן", () => {}, { authorization: null }, 401], ["טוקן שנדחה", () => { userOk = 401; }, {}, 401],
+  ["מלווה רגיל", () => { coach = [{ id: "c", is_admin: false }]; }, {}, 403], ["לא מלווה", () => { coach = []; }, {}, 403],
+] as Array<[string, () => void, any, number]>)
   for (const b of [create(), setPw]) {
     reset(); set(); const r = await ask(b, over);
-    check(name + " · " + b.action, [[401, 403].includes(r.s), r.b.status, writes()], [true, "not-allowed", []]);
+    check(name + " · " + b.action, [r.s, r.b.status, writes()], [http, http === 401 ? "signed-out" : "not-allowed", []]);
   }
+reset(); userOk = 503; check("Auth למטה אינו סירוב", [(await ask(create())).s, writes()], [500, []]);
 
 console.log("יצירה");
 reset(); let r = await ask(create());
@@ -96,7 +97,12 @@ reset(); createStatus = 422; createBody = { error_code: "weak_password" }; r = a
 check("סיסמה חלשה", [r.s, r.b], [400, { status: "bad-request", field: "password" }]);
 reset(); createStatus = 500; r = await ask(create()); check("תקלה ביצירה", [r.s, r.b.status, writes().length], [500, "failed", 1]);
 reset(); insertOk = false; r = await ask(create());
-check("הלקוח נכשל, המשתמש נמחק", [r.s, r.b.status, writes().at(-1)], [500, "failed", "DELETE /auth/v1/admin/users/user-9"]);
+check("הלקוח נכשל, הכול נמחק", [r.s, r.b.status, writes().slice(2)],
+  [500, "failed", ["DELETE /rest/v1/clients?user_id=eq.user-9", "DELETE /auth/v1/admin/users/user-9"]]);
+reset(); insertOk = false; deleteOk = false; r = await ask(create());
+check("גם המחיקה נכשלה: ניסיון שני ואמת", [r.s, r.b.status, writes().filter((x) => x.startsWith("DELETE /auth")).length], [500, "name-stuck", 2]);
+reset(); insertOk = false; cleanOk = false; r = await ask(create());
+check("לא ידוע אם השורה קיימת: המשתמש נשאר", [r.s, r.b.status, writes().some((x) => x.startsWith("DELETE /auth"))], [500, "unknown", false]);
 
 console.log("שדות פסולים");
 for (const [f, b] of [
@@ -105,7 +111,7 @@ for (const [f, b] of [
   ["program_weeks", create({ program_weeks: 0 })], ["program_weeks", create({ program_weeks: 53 })],
   ["start_date", create({ start_date: "2027-02-31" })], ["start_date", create({ start_date: "" })],
   ["username", create({}, { username: "ab" })], ["username", create({}, { username: "Dana" })], ["username", create({}, { username: "דנה" })],
-  ["password", create({}, { password: "1234567" })], ["password", { ...setPw, password: "1234567" }],
+  ["password", create({}, { password: "1234567" })], ["password", create({}, { password: "x".repeat(73) })], ["password", { ...setPw, password: "1234567" }],
   ["client_id", { ...setPw, client_id: "x&select=*" }], ["action", { action: "nope" }],
 ] as Array<[string, any]>) {
   reset(); r = await ask(b); check(f, [r.s, r.b, writes()], [400, { status: "bad-request", field: f }, []]);

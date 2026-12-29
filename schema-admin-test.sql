@@ -1,13 +1,14 @@
 -- בדיקת schema-admin.sql. להריץ ב-SQL Editor.
 --
 -- **מסתיים תמיד בשגיאה, ובכוונה:** השגיאה מבטלת את כל מה שנוצר כאן,
--- והתוצאה כתובה בה. הצלחה נראית כך: RESULT: 0 FAIL, ושבע שורות ok.
+-- והתוצאה כתובה בה. הצלחה נראית כך: RESULT: 0 FAIL, ושמונה שורות ok.
 -- ====================================================================
 do $test$
 declare
   v_user   uuid;
   v_coach  uuid;
   v_client uuid;
+  v_habit  uuid;
   v_code   text := 'zz' || substr(md5(random()::text), 1, 10);
   v_claims text;
   v_out    text := '';
@@ -24,15 +25,20 @@ begin
   values (md5(random()::text), 'מלווה בדיקה', v_user, false) returning id into v_coach;
   insert into public.clients (code, first_name, start_date, coach_id)
   values (v_code, 'לקוח בדיקה', current_date, v_coach) returning id into v_client;
-  insert into public.habits (client_id, name) values (v_client, 'הרגל בדיקה');
+  insert into public.habits (client_id, name) values (v_client, 'הרגל בדיקה') returning id into v_habit;
+  insert into public.habit_days (habit_id, day) values (v_habit, current_date);
+  -- user_id מלא, אחרת איפוס שלו אינו שינוי ואין מה לבדוק
+  update public.clients set user_id = null where user_id = v_user;
+  update public.clients set user_id = v_user where id = v_client;
 
   v_claims := json_build_object('sub', v_user, 'role', 'authenticated')::text;
 
   for t in select * from (values
     ('coach_open_tasks',   false, true,  'update public.clients set open_tasks = ''{loop}'' where id = $1', 'ok'),
     ('coach_habit_name',   false, true,  'update public.clients set habit_name = ''x'' where id = $1',      '42501'),
-    ('coach_user_id',      false, true,  'update public.clients set coach_id = coach_id, first_name = ''x'', user_id = null where id = $1', '42501'),
-    ('coach_reads_habits', false, true,  'select h.id from public.habits h left join public.habit_days d on d.habit_id = h.id where h.client_id = $1', 'ok'),
+    ('coach_user_id',      false, true,  'update public.clients set user_id = null where id = $1', '42501'),
+    ('coach_other_client', false, true,  'update public.clients set open_tasks = ''{loop}'' where id <> $1', 'rows=0'),
+    ('coach_reads_habits', false, true,  'select h.id from public.habits h join public.habit_days d on d.habit_id = h.id where h.client_id = $1', 'ok'),
     ('admin_habit_name',   true,  true,  'update public.clients set habit_name = ''קריאה'' where id = $1',  'ok'),
     ('server_update',      false, false, 'update public.clients set habit_name = ''כתיבה'' where id = $1',  'ok')
   ) as x(name, is_admin, logged_in, q, want)

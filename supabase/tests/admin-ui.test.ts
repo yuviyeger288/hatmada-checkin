@@ -32,11 +32,13 @@ for (const [k, v] of [["first_name", " "], ["habit_name", "א".repeat(41)], ["we
 }
 check("שם משתמש", ["ab", "דנה", "a b c"].map((u) => ui.checkLogin(u, "12345678").field), ["username", "username", "username"]);
 check("סיסמה קצרה", ui.checkLogin("dana", "1234567").field, "password");
+check("סיסמה ארוכה", ui.checkLogin("dana", "x".repeat(73)).field, "password");
 check("תקין", ui.checkLogin("dana", "12345678"), null);
 check("סיסמה מוצעת", [ui.checkLogin("dana", ui.suggestPassword()), ui.suggestPassword() !== ui.suggestPassword()], [null, true]);
 check("הדף והשרת מסכימים", checkInput({ action: "create_client", client: ui.checkClient(good).row, username: "dana", password: ui.suggestPassword() }), null);
-check("סירובים", ["username-taken", "not-allowed", "failed", "משהו אחר"].map((s) => ui.say(s)),
-  ["שם המשתמש הזה תפוס.", "רק מנהל יכול לעשות את זה.", "לא נשמר. אפשר לנסות שוב.", "לא נשמר. אפשר לנסות שוב."]);
+check("סירובים", ["username-taken", "not-allowed", "failed"].map((s) => ui.say(s)),
+  ["שם המשתמש הזה תפוס.", "רק מנהל יכול לעשות את זה.", "לא נשמר. אפשר לנסות שוב."]);
+check("תשובה לא מוכרת אינה ״לא נשמר״", [ui.say(undefined), ui.say("unknown")].every((t) => t.startsWith("לא ברור אם נשמר")), true);
 check("ההודעה ללקוח", ui.message("dana", "abcd2345"),
   "https://yuviyeger288.github.io/hatmada-checkin/\nשם משתמש: dana\nסיסמה: abcd2345");
 
