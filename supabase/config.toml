@@ -19,3 +19,8 @@ project_id = "hatmada-checkin"
 # אחרת אפשר יהיה לזייף טוקן ולהפעיל שליחה לכל הלקוחות.
 [functions.daily-push]
 verify_jwt = true
+
+# דף הניהול קורא לה עם הטוקן של מנהל מחובר. השער מאמת את החתימה,
+# והפונקציה בודקת בעצמה מול Supabase Auth ומול coaches שהוא מנהל.
+[functions.admin-client]
+verify_jwt = true
