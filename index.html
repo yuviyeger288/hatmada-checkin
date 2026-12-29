@@ -100,19 +100,20 @@
 
     <!-- ====== שאלה 1 ====== -->
     <section id="q1" class="screen" hidden>
-      <h1 class="title">הגעת היום לאימון?</h1>
+      <p class="eyebrow" id="q1-habit" hidden></p>
+      <h1 class="title" data-w="q1">הגעת היום לאימון?</h1>
       <p class="sub"><span class="today"></span></p>
       <p id="again" class="msg" hidden>כבר דיווחת היום. מה שתענה עכשיו יחליף את מה שרשמת.</p>
       <div class="choices">
-        <button class="choice" data-v="yes">כן, הגעתי</button>
-        <button class="choice" data-v="no">לא הגעתי</button>
-        <button class="choice" data-v="none">לא היה אימון מתוכנן</button>
+        <button class="choice" data-v="yes" data-w="yes">כן, הגעתי</button>
+        <button class="choice" data-v="no" data-w="no">לא הגעתי</button>
+        <button class="choice" data-v="none" data-w="none">לא היה אימון מתוכנן</button>
       </div>
     </section>
 
     <!-- ====== שאלה 2 ====== -->
     <section id="q2" class="screen" hidden>
-      <h1 class="title">מה היה קשה היום בלהגיע לאימון?</h1>
+      <h1 class="title" data-w="q2">מה היה קשה היום בלהגיע לאימון?</h1>
       <p class="sub">משפט אחד, במילים שלך. ואם לא היה קשה — כתוב שלא היה.</p>
       <textarea id="hard" class="field area" rows="3" placeholder="משפט אחד"></textarea>
       <!-- המקליט. כל ההיגיון ב-voice.js, והקופסה נשארת ריקה אם המכשיר
@@ -123,7 +124,7 @@
 
     <!-- ====== שאלה 3 ====== -->
     <section id="q3" class="screen" hidden>
-      <h1 class="title">מה גרם לך ללכת, או לא ללכת?</h1>
+      <h1 class="title" data-w="q3">מה גרם לך ללכת, או לא ללכת?</h1>
       <p class="sub">משפט אחד, במילים שלך. לא צריך להסביר.</p>
       <textarea id="decided" class="field area" rows="3" placeholder="משפט אחד"></textarea>
       <div class="voice" id="voice-decided" hidden></div>
@@ -417,9 +418,9 @@
 
         <div class="q">
           <p class="q-head"><b>קודם — לשזור בתוך</b></p>
-          <p class="q-head">מה אתה יכול להכניס לתוך האימון עצמו?</p>
+          <p class="q-head" data-w="weaveQ">מה אתה יכול להכניס לתוך האימון עצמו?</p>
           <textarea id="bundle-weave" class="field area" rows="2"
-                    placeholder="משהו שאתה אוהב, שקורה בזמן האימון"></textarea>
+                    data-w-ph="weavePh" placeholder="משהו שאתה אוהב, שקורה בזמן האימון"></textarea>
           <p class="sub">זאת הגרסה החזקה. אם מצאת משהו — מספיק.</p>
         </div>
 
@@ -465,9 +466,9 @@
 
         <div class="q">
           <p class="q-head"><b>הרגל הפתיחה</b></p>
-          <p class="q-head">מה הפעולה שמתחילה את האימון?</p>
+          <p class="q-head" data-w="startQ">מה הפעולה שמתחילה את האימון?</p>
           <textarea id="twomin-start-habit" class="field area" rows="3"
-                    placeholder="לא האימון עצמו — מה שקורה רגע לפניו"></textarea>
+                    data-w-ph="startPh" placeholder="לא האימון עצמו — מה שקורה רגע לפניו"></textarea>
           <p class="sub">שתי דקות לכל היותר. אם אפשר לעשות את זה בלי לחשוב, זה הגודל הנכון.</p>
         </div>
 
@@ -514,9 +515,9 @@
         <div class="q">
           <p class="q-head"><b>אחרי ש...</b></p>
           <textarea id="track-after" class="field area" rows="2"
-                    placeholder="הרגע שבו האימון נגמר"></textarea>
+                    data-w-ph="trackPh" placeholder="הרגע שבו האימון נגמר"></textarea>
           <p class="q-head"><b>אני מדווח באפליקציה.</b></p>
-          <p class="sub">לדוגמה: אחרי שאני מבצע את האימון, אני מדווח באפליקציה.</p>
+          <p class="sub" data-w="trackEx">לדוגמה: אחרי שאני מבצע את האימון, אני מדווח באפליקציה.</p>
         </div>
 
         <p id="track-note" class="sub center"></p>
@@ -611,7 +612,7 @@
 
       <div class="q">
         <p class="q-head"><b>מה להזכיר</b></p>
-        <input id="rem-what" class="field" type="text" maxlength="60" placeholder="מעקב אימונים">
+        <input id="rem-what" class="field" type="text" maxlength="60" data-w-ph="remPh" placeholder="מעקב אימונים">
       </div>
 
       <div class="q">

@@ -142,6 +142,64 @@
     answers: { attended: null, blockers: [], decided: "" }
   };
 
+  /* ================= הנוסחים לפי ההרגל =================
+     לקוח שההרגל הראשוני שלו הוא אימון (או ריק) רואה בדיוק את מה
+     שכתוב ב-index.html. לכל הרגל אחר הנוסח הכללי. שני הטורים יושבים
+     זה ליד זה, כדי שטקסט חדש לא ייכנס רק לאחד מהם.
+     הבדיקה חותכת את הקטע בין הסימונים, ולכן הוא לא נשען על כלום. */
+  /* ==words-start== */
+  function habitWords(raw) {
+    var name = String(raw == null ? "" : raw).trim();
+    var training = !name || name === "אימון";
+    var T = {
+      q1:           ["הגעת היום לאימון?", "ביצעת היום?"],
+      yes:          ["כן, הגעתי", "כן, ביצעתי"],
+      no:           ["לא הגעתי", "לא ביצעתי"],
+      none:         ["לא היה אימון מתוכנן", "לא היה מתוכנן היום"],
+      q2:           ["מה היה קשה היום בלהגיע לאימון?", "מה היה קשה היום?"],
+      q3:           ["מה גרם לך ללכת, או לא ללכת?", "מה גרם לך לבצע, או לא לבצע?"],
+      dayYes:       ["הגעת", "ביצעת"],
+      dayNo:        ["לא הגעת", "לא ביצעת"],
+      dayNone:      ["לא היה אימון", "לא היה מתוכנן"],
+      logYes:       ["הגיע", "ביצע"],
+      logNo:        ["לא הגיע", "לא ביצע"],
+      logNone:      ["אין אימון", "לא היה מתוכנן"],
+      weaveQ:       ["מה אתה יכול להכניס לתוך האימון עצמו?", "מה אתה יכול להכניס לתוך ההרגל עצמו?"],
+      weavePh:      ["משהו שאתה אוהב, שקורה בזמן האימון", "משהו שאתה אוהב, שקורה בזמן ההרגל"],
+      weaveDone:    ["שזור בתוך האימון.", "שזור בתוך ההרגל."],
+      weaveLog:     ["שזר לתוך האימון", "שזר לתוך ההרגל"],
+      startQ:       ["מה הפעולה שמתחילה את האימון?", "מה הפעולה שמתחילה את ההרגל?"],
+      startPh:      ["לא האימון עצמו — מה שקורה רגע לפניו", "לא ההרגל עצמו — מה שקורה רגע לפניו"],
+      versionsNote: ["הפעולה שמתחילה את האימון, ואז הגרסאות מהקל לקשה.", "הפעולה שמתחילה את ההרגל, ואז הגרסאות מהקל לקשה."],
+      trackPh:      ["הרגע שבו האימון נגמר", "הרגע שבו ההרגל נגמר"],
+      trackEx:      ["לדוגמה: אחרי שאני מבצע את האימון, אני מדווח באפליקציה.", "לדוגמה: אחרי שאני מבצע את ההרגל, אני מדווח באפליקציה."],
+      remPh:        ["מעקב אימונים", "מעקב"]
+    };
+    var out = {
+      training: training,
+      name: training ? "" : name,
+      stackReady: function (n) { return n + (training ? " אימונים מוכנים." : " מוכנים."); }
+    };
+    Object.keys(T).forEach(function (k) { out[k] = T[k][training ? 0 : 1]; });
+    return out;
+  }
+  /* ==words-end== */
+
+  // הנוסחים של הלקוח שהאפליקציה פתוחה עליו. בניהול לא משתמשים בזה:
+  // שם הנוסח הוא של הלקוח שמוצג.
+  function myWords() { return habitWords(state.client && state.client.habit_name); }
+
+  function applyWords(root, w) {
+    Array.prototype.slice.call(root.querySelectorAll("[data-w]")).forEach(function (n) {
+      n.textContent = w[n.getAttribute("data-w")];
+    });
+    Array.prototype.slice.call(root.querySelectorAll("[data-w-ph]")).forEach(function (n) {
+      n.placeholder = w[n.getAttribute("data-w-ph")];
+    });
+    var h = el("q1-habit");
+    if (h) { h.textContent = w.name; h.hidden = !w.name; }
+  }
+
   /* ================= מסך הקוד ================= */
 
   function openGate(message) {
@@ -437,7 +495,6 @@
      עד כאן הדיווח היה תמיד על היום. מי שפספס ערב אחד לא יכול היה
      להשלים אותו, והמשבצת נשארה ריקה בלי קשר למה שבאמת קרה. */
 
-  var ATT = { yes: "הגעת", no: "לא הגעת", none: "לא היה אימון" };
   var DAYS_BACK = 14;
 
   function dayKeyOf(d) {
@@ -469,6 +526,8 @@
     var list = el("day-list");
     list.innerHTML = "";
     var startDate = (state.client && state.client.start_date) || "";
+    var w = myWords();
+    var att = { yes: w.dayYes, no: w.dayNo, none: w.dayNone };
 
     for (var i = 0; i < DAYS_BACK; i++) {
       var key = shiftDay(-i);
@@ -485,7 +544,7 @@
 
       var tag = document.createElement("span");
       tag.className = "day-tag" + (rep ? " on" : "");
-      tag.textContent = rep ? (ATT[rep.attended] || "דיווחת") : "לא דיווחת";
+      tag.textContent = rep ? (att[rep.attended] || "דיווחת") : "לא דיווחת";
 
       b.appendChild(name);
       b.appendChild(tag);
@@ -2024,7 +2083,7 @@
                         note: "יש הרגל פתיחה. אפשר לסיים.", onOpen: openTwomin });
     }
     return taskCard({ open: true, title: "סרטון 4: שיהיה קל", tag: "לא התחיל",
-                      note: "הפעולה שמתחילה את האימון, ואז הגרסאות מהקל לקשה.",
+                      note: myWords().versionsNote,
                       onOpen: openTwomin });
   }
 
@@ -2059,7 +2118,7 @@
 
     if (a.done) {
       return taskCard({ open: true, title: "סרטון 3: חשק — שיהיה אטרקטיבי", tag: "הושלם", tagClass: "ok",
-                        note: woven ? "שזור בתוך האימון." : n + " מוצמדים אחרי.",
+                        note: woven ? myWords().weaveDone : n + " מוצמדים אחרי.",
                         onOpen: openBundle });
     }
     if (woven || n) {
@@ -2750,7 +2809,7 @@
     var n = stackFull({ rows: readStackRows() });
     el("stack-note").textContent = a.done
       ? "נשלח למלווה."
-      : (n ? n + " אימונים מוכנים." : "משפט אחד לפחות, ואפשר לסיים.");
+      : (n ? myWords().stackReady(n) : "משפט אחד לפחות, ואפשר לסיים.");
     var btn = el("stack-done");
     btn.textContent = a.done ? "חזרה " + backLabel() : "סיימתי";
     btn.disabled = !a.done && !n;
@@ -3459,6 +3518,7 @@
   /* ================= הפעלה ================= */
 
   function start() {
+    applyWords(document, myWords());
     var t = new Date();
     Array.prototype.slice.call(document.querySelectorAll(".today")).forEach(function (n) {
       n.textContent = t.toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "long" });
@@ -3503,9 +3563,9 @@
   var A_SLOT  = { hard: "מה היה קשה", decided: "מה הכריע" };
   var A_SLOTS = ["hard", "decided"];
   var A_ATT = {
-    yes:  { cls: "yes",  text: "הגיע" },
-    no:   { cls: "no",   text: "לא הגיע" },
-    none: { cls: "none", text: "אין אימון" }
+    yes:  { cls: "yes",  word: "logYes" },
+    no:   { cls: "no",   word: "logNo" },
+    none: { cls: "none", word: "logNone" }
   };
 
   function apiGet(path) {
@@ -3619,7 +3679,7 @@
 
   /* יום שיש בו הקלטה אבל הדיווח לא נשלח מופיע בכל זאת. בלי זה ההקלטה
      יושבת במסד ואף אחד לא יודע שהיא שם. */
-  function aLog(box, rows, voice, clientId) {
+  function aLog(box, rows, voice, clientId, words) {
     box.innerHTML = "";
     voice = voice || [];
 
@@ -3651,7 +3711,7 @@
         top.appendChild(node("span", "a-tag none", "לא נשלח"));
       } else {
         var a = A_ATT[r.attended] || A_ATT.none;
-        top.appendChild(node("span", "a-tag " + a.cls, a.text));
+        top.appendChild(node("span", "a-tag " + a.cls, words[a.word]));
       }
       row.appendChild(top);
 
@@ -3779,7 +3839,7 @@
 
   /* השזירה ראשונה ולא ההצמדה: היא הגרסה שהסרטון מבקש, ואם היא שם
      ההצמדה היא כבר גיבוי ולא התשובה. */
-  function aBundleBlock(row) {
+  function aBundleBlock(row, words) {
     var box = node("div", "a-row");
     box.appendChild(aTaskHead(A_TASK_NAME.bundle, row && row.done));
     var d = (row && row.data) || {};
@@ -3789,7 +3849,7 @@
     });
     if (!woven && !rows.length) return aUntouched(box);
 
-    if (woven) box.appendChild(aSaid("שזר לתוך האימון", woven));
+    if (woven) box.appendChild(aSaid(words.weaveLog, woven));
     rows.forEach(function (r) {
       box.appendChild(node("p", "a-said",
         "אחרי ש" + (r.need || "—") + ", אני " + (r.want || "—")));
@@ -3822,14 +3882,14 @@
     return box;
   }
 
-  function aTasks(box, answers, board) {
+  function aTasks(box, answers, board, words) {
     box.innerHTML = "";
     var by = {};
     (answers || []).forEach(function (r) { by[r.task_key] = r; });
     box.appendChild(aLoopBlock(by.loop));
     box.appendChild(aStackBlock(by.stack));
     box.appendChild(aEnvBlock(by.env));
-    box.appendChild(aBundleBlock(by.bundle));
+    box.appendChild(aBundleBlock(by.bundle, words));
     box.appendChild(aTwominBlock(by.twomin));
     box.appendChild(aTrackBlock(by.track));
     box.appendChild(aBoardBlock(board));
@@ -4018,7 +4078,7 @@
         apiGet("checkin_voice?select=day,slot,secs&client_id=eq." + id)
           .catch(function () { return []; })
       ]).then(function (res) {
-        aLog(log, res[0] || [], res[1] || [], c.id);
+        aLog(log, res[0] || [], res[1] || [], c.id, habitWords(c.habit_name));
       }).catch(function () {
         log.innerHTML = "";
         log.appendChild(node("p", "a-empty", "לא הצלחתי לטעון."));
@@ -4052,7 +4112,7 @@
         apiGet("boards?select=items,phase&client_id=eq." + cid)
           .catch(function () { return []; })
       ]).then(function (res) {
-        aTasks(tbox, res[0] || [], (res[1] || [])[0] || null);
+        aTasks(tbox, res[0] || [], (res[1] || [])[0] || null, habitWords(c.habit_name));
       }).catch(function () {
         tbox.innerHTML = "";
         tbox.appendChild(node("p", "a-empty", "לא הצלחתי לטעון."));
