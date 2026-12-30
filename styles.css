@@ -57,6 +57,9 @@ body{
   min-width:0;
 }
 /* הכלל שלמעלה גובר על ברירת המחדל של hidden, ולכן צריך לומר זאת במפורש */
+/* מחלקה עם display:flex גוברת על hidden. זה השאיר את ״להיזכר״ פתוח
+   ואת ״אילו ימים״ בכל שש השאלות. הכלל הזה סוגר את זה לכל המסכים. */
+[hidden]{display:none !important}
 #app > main[hidden]{display:none}
 
 /* ---------- שורת ההתקדמות ---------- */
@@ -1100,7 +1103,16 @@ body.has-tabs #app{
   padding:12px 14px;
   display:flex;flex-direction:column;gap:8px;
 }
-.plan-hint[hidden]{display:none}
+/* הכלים של היום, מתחת לכפתור הסימון */
+#main-tools,#planview-bonus,.day-tools{width:100%}
+.day-tools,.day-panel{display:flex;flex-direction:column;gap:10px}
+.day-btns{display:flex;justify-content:center;gap:18px}
+.day-line{margin:0;text-align:center;font-size:15px;font-weight:700;color:var(--primary-dark);overflow-wrap:anywhere}
+.day-panel{background:var(--card);border:1px solid var(--card-border);border-radius:var(--r-md);padding:14px}
+.day-panel p{margin:0}
+.day-panel .field{width:100%;min-width:0}
+.day-pick{width:auto;flex:1;padding:8px 14px}
+.plan-line-val{white-space:pre-line;overflow-wrap:anywhere}
 .plan-hint p{margin:0;font-size:15px;line-height:1.5;color:var(--text)}
 /* הכרטיס שסוגר את המסלול. אותו גוון כמו כרטיס ההרגל, כי זה אותו
    דבר רגע לפני שהוא קיים. */

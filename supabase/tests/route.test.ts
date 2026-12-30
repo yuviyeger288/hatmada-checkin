@@ -17,7 +17,13 @@ check("עיצוב הסביבה לבדו", steps[4].tool, "עיצוב הסביב�
 check("לכל אחת הסבר מלא, ארוך מהקצר", steps.every((s: any) => s.more && s.more.length > s.hint.length), true);
 check("המשפטים שנפסלו ירדו", ["עם מצלמה", "לא שכנעו", "הגודל הנכון"].filter((x) => JSON.stringify(steps).includes(x)), []);
 // display:flex גובר על hidden, ולכן ״להיזכר״ היה פתוח תמיד
-check("הסבר סגור באמת סגור", /\.plan-hint\[hidden\]\{display:none\}/.test(css), true);
+check("hidden תמיד מסתיר", /\n\[hidden\]\{display:none !important\}/.test(css), true);
 check("יש כפתור להסבר מלא", ["plan-more-btn", "plan-more"].every((id) => html.includes('id="' + id + '"')), true);
+const m = app.match(/\/\* ==tools-start== \*\/([\s\S]*?)\/\* ==tools-end== \*\//)![1];
+const t = vm.runInNewContext("(function(){" + m + "; return { versionsOf, moveState, lines };})()");
+check("גרסאות מהקל לקשה, בלי כפולות", t.versionsOf("נעליים", ["נעליים", " ", "עמוד", { t: "פרק" }]), ["נעליים", "עמוד", "פרק"]);
+check("אין גרסאות", t.versionsOf(undefined, undefined), []);
+check("שורות", t.lines("א\n\n ב "), ["א", "ב"]);
+check("הזזה", ["2026-12-29", "2026-12-30", "2026-12-31"].map((day) => t.moveState({ day }, "2026-12-30")).concat(t.moveState(undefined, "x")), ["", "today", "later", ""]);
 console.log(failures ? "\n" + failures + " נכשלו" : "\nהכל עבר");
 process.exit(failures ? 1 : 0);

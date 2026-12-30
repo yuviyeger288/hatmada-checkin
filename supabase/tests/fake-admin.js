@@ -21,7 +21,7 @@
     };
     var base = { coach_id: "co1", program_weeks: 8, start_date: day(30), destination: null,
                  identity_sentence: "אני מישהו שמתמיד" };
-    var db = fakeAdmin.db = {
+    var db = fakeAdmin.db = { saved: {},
       clients: [
         Object.assign({}, base, { id: "aaa", first_name: "אלון", habit_name: "", login_name: "alon",
           user_id: "u1", weekly_target: 5, open_tasks: ["loop", "board"] }),
@@ -52,8 +52,12 @@
         if (fn === "me_is_admin") return reply(200, opts.isAdmin);
         if (fn === "app_get_client") return reply(200, [Object.assign({}, base, { first_name: "אלון", weekly_target: 5, habit_name: opts.habit })]);
         if (fn === "app_get_checkins") return reply(200, db.checkins.aaa);
-        if (fn === "app_get_tasks") return reply(200, ["loop", "board", "stack", "env", "bundle", "twomin", "track"]);
+        if (fn === "app_get_tasks") return reply(200, ["loop", "board", "stack", "env", "bundle", "twomin", "track", "plan"]);
         if (fn === "app_get_board") return reply(200, []);
+        if (fn === "app_get_answers") return reply(200, Object.keys(db.saved).map(function (k) { return { task_key: k, data: db.saved[k], done: false }; }));
+        if (fn === "app_save_answer" && !opts.failNet) { db.saved[body.p_task] = body.p_data; return reply(200, null); }
+        if (fn === "app_get_habits") return reply(200, opts.habits || []);
+        if (opts.failNet && /save_answer|move_reminder/.test(fn)) return reply(500, {});
         return reply(200, []);
       }
       if (opts.expireOnce && !expired) { expired = true; return reply(401, { message: "JWT expired" }); }

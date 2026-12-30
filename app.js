@@ -469,8 +469,9 @@
     // כבר דיווח: הפעולה נשארת זמינה אבל יורדת דרגה, ולא הופכת לטקסט
     btn.className = reported ? "btn soft" : "btn";
 
+    dayTool = null;
     renderRemList();
-    renderHabList("hab-list", { mark: true });
+    redrawDay();
     show("home");
   }
 
@@ -1098,7 +1099,9 @@
     var act = document.createElement("button");
     act.type = "button";
 
-    if (!habDueToday(h)) {
+    // הרגל שעבר להיום פתוח לסימון גם אם זה לא היום הקבוע שלו
+    var mv = moveState(toolData(h).moved, today());
+    if (!habDueToday(h) && mv !== "today") {
       act.className = "hab-do none";
       act.disabled = true;
       act.textContent = "לא יום של ההרגל הזה";
@@ -1114,6 +1117,7 @@
     }
 
     card.appendChild(act);
+    if (h.kind !== "stop" && !h.done_today && !act.disabled) card.appendChild(dayTools(h));
     return card;
   }
 
@@ -1473,6 +1477,248 @@
     });
   }
 
+  /* ================= כלים שמגיעים כשצריך אותם =================
+     בניית ההרגל נשארת שש שאלות (יובל, 30-12: ״שזה לא יהיה מעייף מידי״).
+     כל השאר יושב כאן: שני כפתורים ביום עצמו, ובונוסים בדף ההרגל.
+
+     נשמר ב-answers במפתח habit:<id>, ולאימון habit:main:
+     { friction, weave, versions:[...], small:{day,t}, moved:{day,at,where} } */
+  /* ==tools-start== */
+  function lines(v) {
+    return (Array.isArray(v) ? v : String(v || "").split("\n"))
+      .map(function (x) { return String((x && x.t) || (typeof x === "string" ? x : "")).trim(); })
+      .filter(Boolean);
+  }
+
+  // הגרסאות להיום, מהקל לקשה: הפעולה שמתחילה, ואחריה מה שנוסף
+  function versionsOf(first, more) {
+    return lines([first]).concat(lines(more)).filter(function (v, i, all) { return all.indexOf(v) === i; });
+  }
+
+  // הזזה שייכת ליום שבו נקבעה או ליום שאליו זזו. מה שעבר לא מוצג.
+  function moveState(moved, now) {
+    if (!moved || !moved.day || moved.day < now) return "";
+    return moved.day === now ? "today" : "later";
+  }
+  /* ==tools-end== */
+
+  function toolKey(h) { return "habit:" + (h ? h.id : "main"); }
+  function toolData(h) { return (answers[toolKey(h)] && answers[toolKey(h)].data) || {}; }
+
+  /* קודם קוראים מה שבשרת ורק אז ממזגים. אם הטעינה בפתיחה נפלה, מה
+     שבזיכרון ריק, ושמירה ישר ממנו הייתה מוחקת את שאר הכלים. */
+  function saveTools(h, over) {
+    var key = toolKey(h), data;
+    return rpc("app_get_answers", { p_code: state.code }).then(function (rows) {
+      var now = (rows || []).filter(function (r) { return r.task_key === key; })[0];
+      data = Object.assign({}, now && now.data, over);
+      return rpc("app_save_answer", { p_code: state.code, p_task: key, p_data: data, p_done: false });
+    }).then(function () { answers[key] = { data: data, done: false }; });
+  }
+
+  function versionsFor(h) {
+    var more = toolData(h).versions;
+    if (h) return versionsOf(h.starter, more);
+    var two = (answers.twomin && answers.twomin.data) || {};
+    return versionsOf(two.startHabit, lines(two.versions).concat(lines(more)));
+  }
+
+  var dayTool = null;      // { key, kind } של התיבה הפתוחה
+
+  function mk(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    if (tag === "button") n.type = "button";
+    return n;
+  }
+
+  function redrawDay() {
+    renderHabList("hab-list", { mark: true });
+    renderMainTools();
+  }
+
+  function whereLine(m) { return m.at + (m.where ? ", " + m.where : ""); }
+
+  /* שני הכפתורים של היום, ומתחתיהם מה שנבחר. h ריק = האימון. */
+  function dayTools(h) {
+    var box = mk("div", "day-tools");
+    var d = toolData(h), now = today(), key = toolKey(h);
+
+    if (d.small && d.small.day === now) box.appendChild(mk("p", "day-line", "הגרסה להיום: " + d.small.t));
+    var mv = moveState(d.moved, now);
+    if (mv) box.appendChild(mk("p", "day-line", (mv === "today" ? "היום ב-" : "עבר למחר ב-") + whereLine(d.moved)));
+
+    var row = mk("div", "day-btns");
+    [["small", "אין לי כוח"], ["move", "הזמן השתנה"]].forEach(function (t) {
+      var b = mk("button", "lnk", t[1]);
+      var open = dayTool && dayTool.key === key && dayTool.kind === t[0];
+      b.setAttribute("aria-expanded", open ? "true" : "false");
+      b.addEventListener("click", function () {
+        dayTool = open ? null : { key: key, kind: t[0] };
+        redrawDay();
+      });
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+
+    if (dayTool && dayTool.key === key) {
+      box.appendChild(dayTool.kind === "small" ? smallPanel(h) : movePanel(h));
+    }
+    return box;
+  }
+
+  function panelSave(p, btn, note) {
+    btn.disabled = true;
+    return p.then(function () { dayTool = null; redrawDay(); }, function () {
+      btn.disabled = false;
+      note.textContent = "לא נשמר. תנסה שוב בעוד רגע.";
+    });
+  }
+
+  function smallPanel(h) {
+    var box = mk("div", "day-panel");
+    var note = mk("p", "sub");
+    var pick = function (t, btn, extra) {
+      panelSave(saveTools(h, Object.assign({ small: { day: today(), t: t } }, extra)), btn, note);
+    };
+    box.appendChild(mk("p", "q-head", "איזו גרסה מתאימה להיום?"));
+    versionsFor(h).forEach(function (v) {
+      var b = mk("button", "choice", v);
+      b.addEventListener("click", function () { pick(v, b); });
+      box.appendChild(b);
+    });
+    var f = mk("input", "field");
+    f.type = "text"; f.maxLength = 120;
+    f.placeholder = "גרסה אחרת, של עד שתי דקות";
+    box.appendChild(f);
+    var add = mk("button", "btn soft", "להוסיף ולבחור");
+    add.addEventListener("click", function () {
+      var v = f.value.trim();
+      if (!v) { f.focus(); return; }
+      pick(v, add, { versions: versionsOf("", lines(toolData(h).versions).concat([v])) });
+    });
+    box.appendChild(add);
+    box.appendChild(note);
+    return box;
+  }
+
+  function movePanel(h) {
+    var box = mk("div", "day-panel");
+    var note = mk("p", "sub");
+    var tomorrow = false;
+    box.appendChild(mk("p", "q-head", "הצהרה יישומית חדשה: מתי ואיפה?"));
+
+    var days = mk("div", "day-btns");
+    ["היום", "מחר"].forEach(function (t, i) {
+      var b = mk("button", "mark day-pick", t);
+      b.setAttribute("aria-pressed", i ? "false" : "true");
+      b.addEventListener("click", function () {
+        tomorrow = !!i;
+        Array.prototype.forEach.call(days.children, function (x) {
+          x.setAttribute("aria-pressed", x === b ? "true" : "false");
+        });
+      });
+      days.appendChild(b);
+    });
+    box.appendChild(days);
+
+    var at = mk("input", "field"); at.type = "time"; at.setAttribute("aria-label", "שעה");
+    var where = mk("input", "field"); where.type = "text"; where.maxLength = 80; where.placeholder = "איפה";
+    box.appendChild(at); box.appendChild(where);
+
+    var ok = mk("button", "btn soft", "לשמור");
+    ok.addEventListener("click", function () {
+      var t = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+      if (!at.value) { note.textContent = "צריך שעה."; at.focus(); return; }
+      if (!tomorrow && at.value <= p(t.getHours()) + ":" + p(t.getMinutes())) {
+        note.textContent = "השעה הזאת כבר עברה."; return;
+      }
+      var m = { day: tomorrow ? shiftDay(1) : today(), at: at.value, where: where.value.trim() };
+      var name = h ? h.name : (myWords().name || "אימון");
+      panelSave(rpc("app_move_reminder", {
+        p_code: state.code, p_what: name, p_why: m.where, p_time: m.at, p_day: m.day
+      }).then(function () { return saveTools(h, { moved: m }); }), ok, note);
+    });
+    box.appendChild(ok);
+    box.appendChild(mk("p", "sub", window.Notification && Notification.permission === "granted"
+      ? "בשעה החדשה תגיע תזכורת."
+      : "ההתראות כבויות במכשיר הזה, ולכן לא תגיע תזכורת."));
+    box.appendChild(note);
+    return box;
+  }
+
+  function renderMainTools() {
+    var host = el("main-tools");
+    if (!host) return;
+    host.innerHTML = "";
+    if (!reportedToday()) host.appendChild(dayTools(null));
+  }
+
+  /* הבונוסים בדף ההרגל. כלי נוסף = שורה כאן. */
+  var BONUS = [
+    { key: "friction", tool: "הפחתת התנגדות", q: "מה אתה מכין מראש?",
+      hint: "יש דרכים רבות להכין את הסביבה מראש, כך שתהיה מוכנה לשימוש הבא. רוצים לבצע פעילות גופנית? הכינו מראש את בגדי האימון, את נעלי הריצה ואת בקבוק המים, והניחו אותם במקום זמין." },
+    { key: "weave", tool: "שזירת פיתויים", q: "מה אתה יכול להכניס לתוך ההרגל עצמו?",
+      hint: "פעולה שאתה רוצה לעשות, מחוברת לפעולה שאתה צריך לעשות." },
+    { key: "versions", tool: "גרסאות להרגל", q: "גרסה בכל שורה, מהקל לקשה", list: true,
+      hint: "מתוך הגרסאות האלה בוחרים כשלוחצים על ״אין לי כוח״." }
+  ];
+  var bonusOpen = false, bonusKey = null;
+
+  function renderBonus(h) {
+    var host = el("planview-bonus");
+    if (!host) return;
+    host.innerHTML = "";
+    var d = toolData(h);
+    var text = function (b) { return b.list ? lines(d[b.key]).join("\n") : String(d[b.key] || ""); };
+    var rows = mk("div", "plan-rows");
+
+    BONUS.forEach(function (b) {
+      var val = text(b);
+      if (!val && !bonusOpen && bonusKey !== b.key) return;
+      var row = mk("div", "plan-line"), head = mk("div", "plan-line-head");
+      head.appendChild(mk("span", "plan-line-tool", b.tool));
+      row.appendChild(head);
+      rows.appendChild(row);
+
+      if (bonusKey !== b.key) {
+        var e = mk("button", "plan-line-edit", val ? "לשנות" : "להוסיף");
+        e.addEventListener("click", function () { bonusKey = b.key; renderBonus(h); });
+        head.appendChild(e);
+        row.appendChild(mk("p", "plan-line-val" + (val ? "" : " plan-line-ask"), val || b.q));
+        return;
+      }
+      row.appendChild(mk("p", "sub", b.hint));
+      var f = mk("textarea", "field area");
+      f.rows = b.list ? 3 : 1; f.maxLength = 400; f.value = val; f.placeholder = b.q;
+      f.addEventListener("input", function () { growField(f); });
+      row.appendChild(f);
+      var note = mk("p", "sub"), acts = mk("div", "plan-line-acts");
+      var ok = mk("button", "btn soft", "לשמור");
+      ok.addEventListener("click", function () {
+        var over = {};
+        over[b.key] = b.list ? lines(f.value) : f.value.trim();
+        ok.disabled = true;
+        saveTools(h, over).then(function () { bonusKey = null; bonusOpen = false; renderBonus(h); }, function () {
+          ok.disabled = false; note.textContent = "לא נשמר. תנסה שוב בעוד רגע.";
+        });
+      });
+      var no = mk("button", "btn quiet", "ביטול");
+      no.addEventListener("click", function () { bonusKey = null; renderBonus(h); });
+      acts.appendChild(ok); acts.appendChild(no);
+      row.appendChild(acts); row.appendChild(note);
+      setTimeout(function () { growField(f); }, 0);
+    });
+    if (rows.children.length) host.appendChild(rows);
+
+    if (!bonusOpen && BONUS.some(function (b) { return !text(b); })) {
+      var add = mk("button", "lnk", "+ להוסיף כלי");
+      add.addEventListener("click", function () { bonusOpen = true; renderBonus(h); });
+      host.appendChild(add);
+    }
+  }
+
   function renderHabList(hostId, opts) {
     var host = el(hostId);
     if (!host) return;
@@ -1719,6 +1965,7 @@
   function openPlanView(id) {
     planView = id;
     planLineKey = null;
+    bonusKey = null; bonusOpen = false;
     if (!planViewHabit()) { renderHabitsTab(); show("habits"); return; }
     show("planview");
     renderPlanView();
@@ -1808,6 +2055,7 @@
     var host = el("planview-rows");
     host.innerHTML = "";
     PLAN_LINES.forEach(function (st) { host.appendChild(planLine(st, h)); });
+    renderBonus(h);
 
     el("planview-note").textContent = "";
   }
@@ -3949,7 +4197,7 @@
       box.innerHTML = "";
       box.appendChild(node("p", "a-empty", "טוען…"));
       return apiGet("reminders?select=id,what,why,at_time,days,skip_if_done,active,by_coach" +
-                    "&client_id=eq." + encodeURIComponent(clientId) + "&order=at_time.asc")
+                    "&only_on=is.null&client_id=eq." + encodeURIComponent(clientId) + "&order=at_time.asc")
         .then(function (rows) { draw(rows || []); })
         .catch(function () {
           box.innerHTML = "";
@@ -4079,8 +4327,14 @@
 
   /* ההרגלים הנוספים של הלקוח, לקריאה. הם שלו, והוא עורך אותם. */
   function aHabits(box, clientId) {
-    return apiGet("habits?select=*&client_id=eq." + encodeURIComponent(clientId) + "&order=created_at.asc")
-      .then(function (list) {
+    var id = encodeURIComponent(clientId), bonus = {};
+    return Promise.all([
+      apiGet("habits?select=*&client_id=eq." + id + "&order=created_at.asc"),
+      apiGet("answers?select=task_key,data&client_id=eq." + id + "&task_key=like.habit:*").catch(function () { return []; })
+    ])
+      .then(function (got) {
+        var list = got[0];
+        got[1].forEach(function (r) { bonus[r.task_key] = r.data || {}; });
         if (!list.length) return [list, []];
         return apiGet("habit_days?select=habit_id&habit_id=in.(" +
                       list.map(function (h) { return h.id; }).join(",") + ")")
@@ -4106,6 +4360,10 @@
             PLAN_STEPS.forEach(function (st) {
               var v = String(h[st.key] || "").trim();
               if (st.key !== "name" && v) row.appendChild(aSaid(st.tool, v));
+            });
+            BONUS.forEach(function (b) {
+              var v = lines((bonus[toolKey(h)] || {})[b.key]).join(" · ");
+              if (v) row.appendChild(aSaid(b.tool, v));
             });
             box.appendChild(row);
           });
