@@ -1553,14 +1553,39 @@
 
   function whereLine(m) { return m.at + (m.where ? ", " + m.where : ""); }
 
-  /* שני הכפתורים של היום, ומתחתיהם מה שנבחר. h ריק = האימון. */
+  function toolName(h) { return h ? h.name : (myWords().name || "אימון"); }
+
+  // מה שנבחר להיום, ולידו ביטול למי שלחץ בטעות
+  function dayLine(text, undo) {
+    var line = mk("div", "day-line");
+    line.appendChild(mk("span", null, text));
+    var b = mk("button", "day-undo", "ביטול");
+    b.addEventListener("click", function () {
+      b.disabled = true;
+      undo().then(redrawDay, function () { b.disabled = false; b.textContent = "לא בוטל. ללחוץ שוב"; });
+    });
+    line.appendChild(b);
+    return line;
+  }
+
+  /* שני הכפתורים של היום, ומעליהם מה שנבחר. h ריק = האימון. */
   function dayTools(h) {
     var box = mk("div", "day-tools");
     var d = toolData(h), now = today(), key = toolKey(h);
 
-    if (d.small && d.small.day === now) box.appendChild(mk("p", "day-line", "הגרסה להיום: " + d.small.t));
+    if (d.small && d.small.day === now) {
+      box.appendChild(dayLine("הגרסה להיום: " + d.small.t, function () { return saveTools(h, { small: null }); }));
+    }
     var mv = moveState(d.moved, now);
-    if (mv) box.appendChild(mk("p", "day-line", (mv === "today" ? "היום ב-" : "עבר למחר ב-") + whereLine(d.moved)));
+    if (mv) {
+      box.appendChild(dayLine((mv === "today" ? "היום ב-" : "עבר למחר ב-") + whereLine(d.moved), function () {
+        // אין פונקציה שמוחקת הזזה. במקומה באה תזכורת לחצות שכבר עברה,
+        // שמחליפה אותה ולא יוצאת לעולם, ונמחקת בהזזה הבאה.
+        return rpc("app_move_reminder", {
+          p_code: state.code, p_what: toolName(h), p_why: "", p_time: "00:00", p_day: now
+        }).then(function () { return saveTools(h, { moved: null }); });
+      }));
+    }
 
     var row = mk("div", "day-pair");
     [["small", "אין לי כוח"], ["move", "הזמן השתנה"]].forEach(function (t) {
@@ -1649,9 +1674,8 @@
       }
       var m = { day: tomorrow ? shiftDay(1) : today(), at: at.value, where: where.value.trim() };
       var r = remindAt(at.value, tomorrow);
-      var name = h ? h.name : (myWords().name || "אימון");
       panelSave(rpc("app_move_reminder", {
-        p_code: state.code, p_what: name, p_why: "ב-" + whereLine(m), p_time: r.at,
+        p_code: state.code, p_what: toolName(h), p_why: "ב-" + whereLine(m), p_time: r.at,
         p_day: r.shift ? today() : m.day
       }).then(function () { return saveTools(h, { moved: m }); }), ok, note);
     });

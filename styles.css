@@ -1117,6 +1117,10 @@ body.has-tabs #app{
 }
 .day-btn[aria-expanded="true"]{background:var(--primary);color:var(--on-primary)}
 .day-line{margin:0;text-align:center;font-size:15px;font-weight:700;color:var(--primary-dark);overflow-wrap:anywhere}
+.day-undo{
+  font:inherit;font-size:14px;color:var(--text-muted);background:none;border:0;cursor:pointer;
+  text-decoration:underline;text-underline-offset:3px;padding:8px;
+}
 .day-panel{background:var(--card);border:1px solid var(--card-border);border-radius:var(--r-md);padding:14px}
 .day-panel p{margin:0}
 .day-panel .field{width:100%;min-width:0}
