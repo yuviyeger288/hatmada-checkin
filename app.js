@@ -988,9 +988,8 @@
     return (t === HAB_ID_LEAD || t === HAB_ID_LEAD.trim() || t === "אני מישהו") ? "" : t;
   }
 
-  /* השורה המשנית בכרטיס היא העוגן ולא הזהות: ברגע שבאים לעשות את
-     הדבר, מה שעוזר הוא מה שאמור להפעיל אותו. הזהות היא למה זה קיים,
-     והיא יושבת בדף ההרגל. אין עוגן — ״מתי ואיפה״; אין גם אותו — כלום. */
+  /* מעל שם ההרגל מופיעה הזהות (יובל, 30-12). צימוד ההרגלים ושאר
+     התוכנית מופיעים בלחיצה על ההרגל. */
   /* הרגל שהגיע ליעד שלו — המספר שהתדירות שבתוכנית קבעה,
      ולא מד חדש: כל יום הוא 56, פעמיים בשבוע הוא 16. */
   function habIsDone(h) {
@@ -1021,13 +1020,13 @@
   }
 
   function habLine(h) {
-    return String(h.anchor || h.when_where || "").trim();
+    return String(h.identity || "").trim();
   }
 
   /* כרטיס אחד, שני מצבים:
-     mark: true  — ב״היום״. כפתור סימון בתוכו, והכרטיס עצמו לא נלחץ;
-                   ״היום״ הוא מסך קורא בלבד.
-     mark: false — בטאב ההרגלים. בלי כפתור, ולחיצה פותחת את ההרגל. */
+     mark: true  — ב״היום״, עם כפתור סימון בתוכו.
+     mark: false — בטאב ההרגלים, בלי כפתור.
+     בשניהם לחיצה על השם פותחת את ההרגל. */
   function habCard(h, opts) {
     opts = opts || {};
     var marking = opts.mark !== false;
@@ -1039,12 +1038,10 @@
     var card = document.createElement("div");
     card.className = "card habit";
 
-    var head = document.createElement(marking ? "div" : "button");
+    var head = document.createElement("button");
     head.className = "hab-open";
-    if (!marking) {
-      head.type = "button";
-      head.addEventListener("click", function () { openHabitDetail(h.id); });
-    }
+    head.type = "button";
+    head.addEventListener("click", function () { openHabitDetail(h.id, marking ? "home" : "habits"); });
 
     var line = habLine(h);
     if (line) {
@@ -1127,7 +1124,11 @@
 
   /* נקודת הכניסה להרגל אחד מהטאב: התוכנית, ולא מסך העריכה.
      מה שהלקוח בנה הוא הדבר שרוצים לחזור אליו, ולא טופס. */
-  function openHabitDetail(id) { openPlanView(id); }
+  function openHabitDetail(id, from) {
+    planFrom = from;
+    if (el("planview-back")) el("planview-back").textContent = from === "home" ? "← לדרך שלך" : "← להרגלים";
+    openPlanView(id);
+  }
 
   /* ---------- מסלול בניית ההרגל ----------
      שש השאלות הן נתונים, והמסך מצייר את השלב הנוכחי. `hint` הוא
@@ -1970,6 +1971,15 @@
   });
 
   var planView = null;
+  var planFrom = "habits";       // מאיפה נפתח ההרגל, ולשם חוזרים
+
+  function leavePlanView() {
+    planView = null;
+    if (planFrom === "home") { renderHome(false, false); return; }
+    renderHabitsTab();
+    show("habits");
+  }
+
   var planLineKey = null;
 
   function planViewHabit() {
@@ -2107,9 +2117,7 @@
       .then(loadHabits)
       .then(function () {
         btn.disabled = false;
-        planView = null;
-        renderHabitsTab();
-        show("habits");
+        leavePlanView();
       })
       .catch(function () {
         btn.disabled = false;
@@ -2120,9 +2128,7 @@
   // אותה עטיפה כמו כל בלוק האזנות כאן
   if (el("planview-back") && el("planview-edit") && el("planview-del")) {
     el("planview-back").addEventListener("click", function () {
-      planView = null;
-      renderHabitsTab();
-      show("habits");
+      leavePlanView();
     });
     el("planview-edit").addEventListener("click", function () {
       if (!planView) return;

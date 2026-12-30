@@ -33,6 +33,8 @@ const pc = pick ? vm.runInNewContext("(function(){" + pick[1] + "; return pickCo
 check("קישור חדש מנצח", [pc("a", "", ""), pc("b", "a", "a")], ["a", "b"]);
 check("הקישור שצרוב באייקון לא מחזיר לקוח ישן", pc("a", "a", "b"), "b");
 check("אייקון בלי חשבון שמור, ובלי קישור", [pc("a", "a", ""), pc("", "a", "b"), pc("", "", "")], ["a", "b", ""]);
+const hl = vm.runInNewContext("(function(){" + app.match(/function habLine\(h\) \{[\s\S]*?\n  \}/)![0] + "; return habLine;})()");
+check("מעל ההרגל: הזהות, ולא הצימוד", [hl({ identity: " אני מישהו שקורא ", anchor: "אחרי ש", when_where: "ב-22" }), hl({ anchor: "אחרי ש" })], ["אני מישהו שקורא", ""]);
 // יובל, 30-12: הכפתורים נעלמו אחרי סימון וזה נראה כאילו נמחקו
 check("כפתורי היום לא תלויים בסימון או בדיווח", [/done_today[^\n]*dayTools\(h\)/.test(app), /reportedToday\(\)[^\n]*dayTools\(null\)/.test(app)], [false, false]);
 console.log(failures ? "\n" + failures + " נכשלו" : "\nהכל עבר");
