@@ -1122,46 +1122,53 @@
   function openHabitDetail(id) { openPlanView(id); }
 
   /* ---------- מסלול בניית ההרגל ----------
-     שש השאלות הן נתונים, והמסך מצייר את השלב הנוכחי. כל `hint` הוא
-     ציטוט מהשיעור שבו הכלי נלמד — לא ניסוח חדש. */
+     שש השאלות הן נתונים, והמסך מצייר את השלב הנוכחי. `hint` הוא
+     ההסבר הקצר ו-`more` המלא. **שניהם מהסרטונים של יובל או מהספר,
+     ולא ניסוח חדש** (יובל, 30-12). */
   var PLAN_STEPS = [
     {
       key: "identity", tool: "זהות", required: true,
       q: "מי האדם שאתה רוצה להיות?",
       prefill: "אני מישהו ש",
-      hint: "רוב האנשים מתחילים מבחוץ, מהתוצאה. אנחנו מתחילים מבפנים, מהזהות."
+      hint: "הדרך היעילה ביותר לשנות את ההרגלים שלכם היא להתמקד לא במה שאתם רוצים להשיג, אלא במי שאתם מעוניינים להיות.",
+      more: "קיימות שלוש רמות של שינוי: שינוי תוצאה, שינוי תהליך ושינוי זהות. רוב האנשים מתחילים מבחוץ, מהתוצאה. אנחנו מתחילים מבפנים, מהזהות. כל אימון מחזק את הזהות שלך."
     },
     {
       key: "name", tool: "ההרגל", required: true,
       q: "מה ההרגל, בדיוק?",
       placeholder: "לקרוא עשר דקות לפני השינה",
-      hint: "אם מישהו היה עומד לידך עם מצלמה, מה הוא היה רואה בדיוק?"
+      hint: "כמה שיותר מדויק, ככה הסיכוי שההרגל יקרה יותר ברור.",
+      more: "אנו אומרים לעצמנו ״אני אוכל מזון בריא יותר״ או ״אני מתכוון לכתוב יותר״, אך לא מציינים במפורש היכן ומתי ההרגלים החדשים האלו אמורים להתרחש בפועל. אנו משאירים זאת ליד המקרה."
     },
     {
       key: "when_where", tool: "הצהרה יישומית", days: true,
       q: "מתי, איפה, ובאילו ימים?",
       placeholder: "ב-22:00, במיטה",
-      hint: "״כשיהיה לי זמן״ זה לא גירוי. ״כשאני יוצא מהשיעור האחרון״ — זה כן."
+      hint: "תוכנית פעולה שמכינים מבעוד מועד, בנוגע למועד ולמקום שבהם מתכוונים לפעול.",
+      more: "שני הגירויים הנפוצים ביותר הם זמן ומקום, והצהרה יישומית משתמשת בשניהם. בניסוי, 91 אחוזים ממי שהשלימו משפט כזה עשו לפחות פעילות גופנית אחת באותו שבוע. מי שמכין תוכנית ברורה לזמן ולמקום, יש לו סיכוי גבוה יותר להתמיד."
     },
     {
       key: "anchor", tool: "צימוד הרגלים",
       q: "אחרי ש… , אני…",
       placeholder: "אחרי שאצחצח שיניים, אני קורא",
-      hint: "אני הולך לקרוא אחרי ארוחת צהריים — ארוחת צהריים זה מעומעם, זה לא ברור. אני אקרא אחרי שאשים את הצלחת בכיור — ואז אני יודע אחרי איזו פעולה זה ישר מגיע.",
+      hint: "להשתמש בהרגלים שכבר יש לנו ולהצמיד להם הרגלים חדשים.",
+      more: "כל התנהגות היא בעצם הגירוי המניע להתנהגות שתבוא אחריה. לדוגמה: אחרי שאני אוכל צהריים ואשים את הצלחת בכיור, אני אקרא 10 דקות בסלון. אחר כך אפשר להצמיד עוד הרגלים, כשכל הרגל משמש גירוי לבא אחריו.",
       source: "video2"
     },
     {
       key: "environment", tool: "עיצוב הסביבה",
       q: "מה יעמוד מול העיניים?",
       placeholder: "הספר על הכרית",
-      hint: "לא שכנעו אף אחד. רק שינו מה נמצא מול העיניים.",
+      hint: "אם אנחנו רוצים שהרגל מסוים יתפוס נתח משמעותי מהחיים שלנו, אנחנו רוצים שהגירוי להרגל הזה יתפוס נתח משמעותי מהסביבה שלנו.",
+      more: "עשו ניסוי בקפיטריה של בית חולים: פיזרו שם סלסלות של מים, והקנייה של המים עלתה ב-25 אחוז, כי זה היה זמין ונוח. ככל שיש בסביבה יותר גירויים שמרמזים לי על הפעולה שאני רוצה לעשות, ככה הסיכויים שאעשה אותה יותר גדולים.",
       source: "video2"
     },
     {
       key: "starter", tool: "כלל שתי הדקות",
       q: "מה הפעולה שמתחילה את זה?",
       placeholder: "לפתוח את הספר",
-      hint: "שתי דקות לכל היותר. אם אפשר לעשות את זה בלי לחשוב, זה הגודל הנכון. המונית, לא חדר הכושר.",
+      hint: "כשאנחנו מתחילים הרגל חדש, אנחנו לא רוצים שהוא ייקח יותר משתי דקות.",
+      more: "אם אני רוצה לקרוא שעה, אני הולך לקרוא עמוד אחד. אם אני רוצה לרוץ חמישה קילומטר, אני הולך לנעול נעלי ריצה. לפעולה הזאת אנחנו קוראים הרגל פתיחה. זה עובד כי לנו הרבה יותר קל להמשיך לעשות משהו שאנחנו כבר עושים, מאשר לעצור ולשנות כיוון.",
       source: "video4"
     }
   ];
@@ -1191,6 +1198,13 @@
   function planRead() {
     if (!planDraft) return;
     planDraft[PLAN_STEPS[planAt].key] = el("plan-field").value;
+  }
+
+  // תיבת הטקסט גדלה עם מה שנכתב, במקום לחתוך תשובה ארוכה
+  function growField(f) {
+    if (f.tagName !== "TEXTAREA") return;
+    f.style.height = "auto";
+    if (f.scrollHeight) f.style.height = (f.scrollHeight + 2) + "px";
   }
 
   function planDaysNow() {
@@ -1252,6 +1266,7 @@
     var f = el("plan-field");
     f.value = planDraft[st.key] || "";
     f.placeholder = st.placeholder || "";
+    growField(f);
 
     el("plan-days-box").hidden = !st.days;
     if (st.days) renderPlanDays();
@@ -1260,6 +1275,11 @@
     el("plan-hint").hidden = true;
     el("plan-recall").textContent = "להיזכר ↓";
     el("plan-hint-text").textContent = st.hint;
+    if (el("plan-more")) {
+      el("plan-more").textContent = st.more;
+      el("plan-more").hidden = true;
+      el("plan-more-btn").textContent = "להסבר מלא ↓";
+    }
 
     var link = el("plan-hint-link");
     var url = st.source ? (((window.CONFIG || {}).LINKS || {})[st.source] || "") : "";
@@ -1423,7 +1443,17 @@
     el("plan-next").addEventListener("click", planNext);
     el("plan-back").addEventListener("click", planBack);
     el("plan-skip").addEventListener("click", planSkip);
-    el("plan-field").addEventListener("input", renderPlanNote);
+    el("plan-field").addEventListener("input", function () {
+      growField(el("plan-field"));
+      renderPlanNote();
+    });
+    if (el("plan-more-btn") && el("plan-more")) {
+      el("plan-more-btn").addEventListener("click", function () {
+        var m = el("plan-more");
+        m.hidden = !m.hidden;
+        el("plan-more-btn").textContent = m.hidden ? "להסבר מלא ↓" : "פחות ↑";
+      });
+    }
 
     el("plan-recall").addEventListener("click", function () {
       var box = el("plan-hint");
@@ -1720,12 +1750,13 @@
     row.appendChild(head);
 
     if (planLineKey === st.key) {
-      var f = document.createElement("input");
-      f.className = "field";
-      f.type = "text";
-      f.maxLength = 120;
+      var f = document.createElement("textarea");
+      f.className = "field area";
+      f.rows = 1;
+      f.maxLength = 300;
       f.value = val;
       f.placeholder = st.placeholder || "";
+      f.addEventListener("input", function () { growField(f); });
       row.appendChild(f);
 
       var acts = document.createElement("div");
@@ -1746,7 +1777,7 @@
       acts.appendChild(no);
 
       row.appendChild(acts);
-      setTimeout(function () { f.focus(); }, 0);
+      setTimeout(function () { growField(f); f.focus(); }, 0);
       return row;
     }
 

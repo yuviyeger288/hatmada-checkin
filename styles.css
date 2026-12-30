@@ -1100,6 +1100,7 @@ body.has-tabs #app{
   padding:12px 14px;
   display:flex;flex-direction:column;gap:8px;
 }
+.plan-hint[hidden]{display:none}
 .plan-hint p{margin:0;font-size:15px;line-height:1.5;color:var(--text)}
 /* הכרטיס שסוגר את המסלול. אותו גוון כמו כרטיס ההרגל, כי זה אותו
    דבר רגע לפני שהוא קיים. */
