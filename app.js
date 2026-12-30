@@ -1117,7 +1117,8 @@
     }
 
     card.appendChild(act);
-    if (h.kind !== "stop" && !h.done_today && !act.disabled) card.appendChild(dayTools(h));
+    // תמיד, גם אחרי סימון: כפתור שנעלם נראה כאילו נמחק
+    if (h.kind !== "stop") card.appendChild(dayTools(h));
     return card;
   }
 
@@ -1664,7 +1665,7 @@
     var host = el("main-tools");
     if (!host) return;
     host.innerHTML = "";
-    if (!reportedToday()) host.appendChild(dayTools(null));
+    host.appendChild(dayTools(null));
   }
 
   /* הבונוסים בדף ההרגל. כלי נוסף = שורה כאן. */

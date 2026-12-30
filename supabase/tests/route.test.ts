@@ -28,5 +28,7 @@ check("הזזה", ["2026-12-29", "2026-12-30", "2026-12-31"].map((day) => t.move
 check("חצי שעה לפני", [["18:30", true], ["09:05", false], ["00:10", true], ["00:10", false]].map(([a, t]) => t2(a, t)),
   [["18:00", 0], ["08:35", 0], ["23:40", -1], ["00:00", 0]]);
 function t2(at: any, tomorrow: any) { const r = t.remindAt(at, tomorrow); return [r.at, r.shift]; }
+// יובל, 30-12: הכפתורים נעלמו אחרי סימון וזה נראה כאילו נמחקו
+check("כפתורי היום לא תלויים בסימון או בדיווח", [/done_today[^\n]*dayTools\(h\)/.test(app), /reportedToday\(\)[^\n]*dayTools\(null\)/.test(app)], [false, false]);
 console.log(failures ? "\n" + failures + " נכשלו" : "\nהכל עבר");
 process.exit(failures ? 1 : 0);
