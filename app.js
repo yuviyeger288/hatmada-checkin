@@ -15,6 +15,7 @@
      מחברת שוב את אותו לקוח, גם אחרי יציאה מהחשבון. הדגל הזה הוא מה
      שמבדיל בין קישור שנפתח עכשיו לבין שארית באייקון. */
   var KEY_OUT     = "bh.out";
+  var KEY_LINK    = "bh.link";     // ה-?c= האחרון שכבר טופל
 
   /* האחסון המקומי נפרד לכל קוד לקוח. בלי זה מכשיר אחד שפתח שני קודים
      מערבב ביניהם — ומה שלקוח אחד כתב מופיע אצל אחר. */
@@ -310,7 +311,9 @@
         lsDel(KEY_OUT);          // קוד שנכנס עכשיו הוא בקשה, לא שארית
         pinCodeToUrl(code);
         return loadCheckins().then(loadTasks).then(loadBoard).then(loadAnswers)
-          .then(loadReminders).then(loadHabits).then(start);
+          .then(loadReminders).then(loadHabits).then(start)
+          // רק עכשיו ידוע מי מחובר, ולכן רק עכשיו רושמים את המכשיר
+          .then(function () { if (window.pushSync) window.pushSync(); });
       })
       .catch(function (err) {
         if (err && err.message === "no-config") {
@@ -4575,7 +4578,13 @@
     });
   }
 
+  // push.js שואל כאן מי הלקוח הפתוח, במקום לנחש מהכתובת
+  window.bhCode = function () { return state.code || ""; };
+
   function openAdmin(sess) {
+    // מכשיר של מנהל אינו מכשיר של לקוח, ולא אמור לקבל תזכורות של אף אחד
+    state.code = null;
+    if (window.pushForget) window.pushForget();
     session.token = sess.access_token;
     if (sess.refresh_token) lsSet(KEY_REFRESH, sess.refresh_token);
     lsDel(KEY_OUT);
@@ -4633,13 +4642,26 @@
     openLogin();
   });
 
+  /* האייקון שבמסך הבית נושא לנצח את ה-?c= שממנו נוסף. אם הוא היה מנצח
+     תמיד, מי שנכנס לחשבון אחר היה חוזר ללקוח של האייקון בכל פתיחה,
+     וגם ההתראות של המכשיר היו נרשמות עליו (קרה ליובל, 30-12).
+     לכן קישור נחשב בקשה רק בפעם הראשונה שרואים אותו. */
+  /* ==pick-start== */
+  function pickCode(url, seen, saved) {
+    return url && (url !== seen || !saved) ? url : saved || url || "";
+  }
+  /* ==pick-end== */
+
   function boot() {
     lsDel(KEY_BOARD); lsDel(KEY_ANSWERS);   // שאריות מלפני ההפרדה לפי קוד
 
     // ?c= נספר רק כשלא יצאו מהחשבון בכוונה. אחרי יציאה הוא שארית
     // שנצרבה באייקון ולא בקשה של מי שפותח עכשיו.
     var fromUrl = lsGet(KEY_OUT) ? "" : (initialParams.get("c") || "");
-    var code = (fromUrl || lsGet(KEY_CODE) || codeFromCookie() || "").trim().toLowerCase();
+    var norm = function (v) { return String(v || "").trim().toLowerCase(); };
+    fromUrl = norm(fromUrl);
+    var code = pickCode(fromUrl, norm(lsGet(KEY_LINK)), norm(lsGet(KEY_CODE) || codeFromCookie()));
+    if (fromUrl) lsSet(KEY_LINK, fromUrl);
 
     /* כניסה מפורשת מנצחת כל קוד שמור, וזה הפוך מהסדר שהיה כאן.
        בסדר הקודם מי שנכנס עם שם משתמש וסיסמה נחת בכל פתיחה מחדש

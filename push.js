@@ -34,6 +34,9 @@
   }
 
   function clientCode() {
+    // מי שפתוח באפליקציה עכשיו. הכתובת היא גיבוי ל-app.js ישן בלבד:
+    // באייקון היא יכולה להיות של לקוח אחר.
+    if (typeof window.bhCode === "function") return window.bhCode();
     return (codeFromUrl() || lsGet(KEY_CODE) || codeFromCookie() || "").trim().toLowerCase();
   }
 
@@ -402,5 +405,6 @@
 
   window.askForPush = askForPush;
   window.pushState  = pushState;
+  window.pushSync   = render;     // נקרא אחרי כל כניסה ללקוח
   window.pushForget = pushForget;
 })();
