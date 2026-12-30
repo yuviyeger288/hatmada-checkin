@@ -15,7 +15,7 @@ const steps = vm.runInNewContext("(" + app.match(/var PLAN_STEPS = (\[[\s\S]*?\n
 check("שש שאלות", steps.map((s: any) => s.key), ["identity", "name", "when_where", "anchor", "environment", "starter"]);
 check("עיצוב הסביבה לבדו", steps[4].tool, "עיצוב הסביבה");
 check("לכל אחת הסבר מלא, ארוך מהקצר", steps.every((s: any) => s.more && s.more.length > s.hint.length), true);
-check("המשפטים שנפסלו ירדו", ["עם מצלמה", "לא שכנעו", "הגודל הנכון"].filter((x) => JSON.stringify(steps).includes(x)), []);
+check("המשפטים שנפסלו ירדו", ["עם מצלמה", "לא שכנעו", "הגודל הנכון", "מול העיניים", "שמתחילה את זה", "הספר על הכרית"].filter((x) => JSON.stringify(steps).includes(x)), []);
 // display:flex גובר על hidden, ולכן ״להיזכר״ היה פתוח תמיד
 check("hidden תמיד מסתיר", /\n\[hidden\]\{display:none !important\}/.test(css), true);
 check("יש כפתור להסבר מלא", ["plan-more-btn", "plan-more"].every((id) => html.includes('id="' + id + '"')), true);

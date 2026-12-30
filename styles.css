@@ -1106,7 +1106,15 @@ body.has-tabs #app{
 /* הכלים של היום, מתחת לכפתור הסימון */
 #main-tools,#planview-bonus,.day-tools{width:100%}
 .day-tools,.day-panel{display:flex;flex-direction:column;gap:10px}
-.day-btns{display:flex;justify-content:center;gap:18px}
+.day-btns{display:flex;justify-content:center;gap:10px}
+/* חצי שורה לכל אחד, באותה צורה של כפתור הסימון ושקט ממנו */
+.day-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.day-btn{
+  font:inherit;font-size:15px;font-weight:700;color:var(--primary-dark);cursor:pointer;
+  background:none;border:1px solid var(--primary);border-radius:var(--r-md);
+  min-height:44px;padding:8px 6px;
+}
+.day-btn[aria-expanded="true"]{background:var(--primary);color:var(--on-primary)}
 .day-line{margin:0;text-align:center;font-size:15px;font-weight:700;color:var(--primary-dark);overflow-wrap:anywhere}
 .day-panel{background:var(--card);border:1px solid var(--card-border);border-radius:var(--r-md);padding:14px}
 .day-panel p{margin:0}
