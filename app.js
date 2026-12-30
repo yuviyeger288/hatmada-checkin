@@ -1500,6 +1500,16 @@
     if (!moved || !moved.day || moved.day < now) return "";
     return moved.day === now ? "today" : "later";
   }
+
+  /* התזכורת על הזזה יוצאת חצי שעה לפני (יובל, 30-12). רגע אחרי חצות
+     זה כבר היום הקודם: אם זזו למחר זה בסדר, ואם להיום — מחצות.
+     אם נשארה פחות מחצי שעה, השולח משלים ומוציא אותה מיד. */
+  function remindAt(at, tomorrow) {
+    var p = at.split(":"), m = Number(p[0]) * 60 + Number(p[1]) - 30, shift = 0;
+    if (m < 0) { if (tomorrow) { m += 1440; shift = -1; } else m = 0; }
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    return { at: two(Math.floor(m / 60)) + ":" + two(m % 60), shift: shift };
+  }
   /* ==tools-end== */
 
   function toolKey(h) { return "habit:" + (h ? h.id : "main"); }
@@ -1635,14 +1645,16 @@
         note.textContent = "השעה הזאת כבר עברה."; return;
       }
       var m = { day: tomorrow ? shiftDay(1) : today(), at: at.value, where: where.value.trim() };
+      var r = remindAt(at.value, tomorrow);
       var name = h ? h.name : (myWords().name || "אימון");
       panelSave(rpc("app_move_reminder", {
-        p_code: state.code, p_what: name, p_why: m.where, p_time: m.at, p_day: m.day
+        p_code: state.code, p_what: name, p_why: "ב-" + whereLine(m), p_time: r.at,
+        p_day: r.shift ? today() : m.day
       }).then(function () { return saveTools(h, { moved: m }); }), ok, note);
     });
     box.appendChild(ok);
     box.appendChild(mk("p", "sub", window.Notification && Notification.permission === "granted"
-      ? "בשעה החדשה תגיע תזכורת."
+      ? "תגיע תזכורת חצי שעה לפני."
       : "ההתראות כבויות במכשיר הזה, ולכן לא תגיע תזכורת."));
     box.appendChild(note);
     return box;
