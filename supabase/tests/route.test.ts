@@ -35,6 +35,8 @@ check("הקישור שצרוב באייקון לא מחזיר לקוח ישן", 
 check("אייקון בלי חשבון שמור, ובלי קישור", [pc("a", "a", ""), pc("", "a", "b"), pc("", "", "")], ["a", "b", ""]);
 const hl = vm.runInNewContext("(function(){" + app.match(/function habLine\(h\) \{[\s\S]*?\n  \}/)![0] + "; return habLine;})()");
 check("מעל ההרגל: הזהות, ולא הצימוד", [hl({ identity: " אני מישהו שקורא ", anchor: "אחרי ש", when_where: "ב-22" }), hl({ anchor: "אחרי ש" })], ["אני מישהו שקורא", ""]);
+const ht = vm.runInNewContext("(function(){" + app.match(/function habTarget\([^)]*\) \{[\s\S]*?\n  \}/)![0] + "; return habTarget;})()");
+check("כל הרגל חדש הוא 56 חזרות", [ht([]), ht([0, 1, 2, 3, 4]), ht([2])], [56, 56, 56]);
 // יובל, 30-12: הכפתורים נעלמו אחרי סימון וזה נראה כאילו נמחקו
 check("כפתורי היום לא תלויים בסימון או בדיווח", [/done_today[^\n]*dayTools\(h\)/.test(app), /reportedToday\(\)[^\n]*dayTools\(null\)/.test(app)], [false, false]);
 console.log(failures ? "\n" + failures + " נכשלו" : "\nהכל עבר");

@@ -947,12 +947,10 @@
 
   function habDays(h) { return Array.isArray(h.days) ? h.days : []; }
 
-  /* התדירות שבתוכנית כפול שמונה שבועות — אותו כלל כמו הקו של האימון.
-     הרגל של כל יום הוא 56. הרגל של פעמיים בשבוע הוא 16, כלומר אותם
-     שמונה שבועות ולא אותו מספר. */
-  function habTarget(days) {
-    var per = (!days || !days.length || days.length === 7) ? 7 : days.length;
-    return per * 8;
+  /* 56 חזרות לכל הרגל חדש, בלי קשר לכמה ימים בשבוע (יובל, 30-12).
+     קודם זה היה ימים כפול שמונה, והרגל של חמישה ימים קיבל 40. */
+  function habTarget() {
+    return 56;
   }
 
   function habWhen(h) {
@@ -991,7 +989,7 @@
   /* מעל שם ההרגל מופיעה הזהות (יובל, 30-12). צימוד ההרגלים ושאר
      התוכנית מופיעים בלחיצה על ההרגל. */
   /* הרגל שהגיע ליעד שלו — המספר שהתדירות שבתוכנית קבעה,
-     ולא מד חדש: כל יום הוא 56, פעמיים בשבוע הוא 16. */
+     56 חזרות. */
   function habIsDone(h) {
     var target = h.target || habTarget(habDays(h));
     return target > 0 && (h.done_count || 0) >= target;
@@ -1866,7 +1864,7 @@
       : "אם לא תבחר יום, זה הרגל של כל יום.";
 
     el("hab-goal").textContent = "היעד: " + habTarget(days) + " חזרות — " +
-      (days.length ? days.length + " פעמים בשבוע" : "כל יום") + ", שמונה שבועות.";
+      (days.length ? days.length + " פעמים בשבוע" : "כל יום") + ".";
 
     var kinds = document.querySelectorAll(".hab-kind");
     for (var k = 0; k < kinds.length; k++) {
