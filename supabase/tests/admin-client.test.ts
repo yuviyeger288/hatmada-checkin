@@ -107,6 +107,7 @@ check("לא ידוע אם השורה קיימת: המשתמש נשאר", [r.s, r
 
 console.log("התוכנית של ההרגל הראשון");
 const PLAN = { when_where: " ב-22:00 ", anchor: "אחרי שאצחצח", environment: "", starter: "עמוד אחד", days: [4, 0, 0, 2] };
+const SLOT = { d: 0, from: "14:00", to: "15:00", where: "בבית", after: "אחרי ש" };
 const CLEAN = { when_where: "ב-22:00", anchor: "אחרי שאצחצח", environment: "", starter: "עמוד אחד", days: [0, 2, 4] };
 reset(); r = await ask(create({}, { plan: { ...PLAN, evil: 1 } }));
 check("נשמרת עם הלקוח", [r.s, calls.at(-1)!.m + " " + calls.at(-1)!.p.split("?")[0], calls.at(-1)!.body],
@@ -116,7 +117,9 @@ check("נכשלה: הכול נמחק", [r.s, r.b.status, writes().slice(-2)], [5
 const CID = "22222222-2222-2222-2222-222222222222";
 reset(); planNow = [{ data: { friction: "תיק", starter: "ישן" } }]; r = await ask({ action: "save_plan", client_id: CID, plan: PLAN });
 check("לקוח קיים: הבונוסים נשמרים", [r.s, calls.at(-1)!.body.data], [200, { friction: "תיק", starter: "", ...CLEAN }]);
-for (const plan of [{ ...PLAN, anchor: "x".repeat(301) }, { ...PLAN, days: [7] }, "x"]) {
+reset(); r = await ask({ action: "save_plan", client_id: CID, plan: { ...PLAN, slots: [{ ...SLOT, evil: 1 }] } });
+check("שעות לכל יום", [r.s, calls.at(-1)!.body.data.slots], [200, [SLOT]]);
+for (const plan of [{ ...PLAN, slots: [{ ...SLOT, d: 9 }] }, { ...PLAN, slots: [{ ...SLOT, from: "25:00" }] }, { ...PLAN, slots: Array(8).fill(SLOT) }, { ...PLAN, anchor: "x".repeat(1501) }, { ...PLAN, days: [7] }, "x"]) {
   reset(); r = await ask({ action: "save_plan", client_id: CID, plan }); check("תוכנית פסולה", [r.s, r.b.field, writes()], [400, "plan", []]);
 }
 reset(); coach = []; r = await ask({ action: "save_plan", client_id: CID, plan: PLAN }); check("לא מנהל", [r.s, writes()], [403, []]);

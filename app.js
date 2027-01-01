@@ -1192,8 +1192,125 @@
     return {
       identity: PLAN_STEPS[0].prefill || "",
       name: "", when_where: "", anchor: "", environment: "", starter: "",
-      days: []
+      days: [], slots: []
     };
+  }
+
+  /* ================= שעה, מקום וצימוד לכל יום =================
+     הרגל יכול להיות בשעה אחרת בכל יום (יובל, 01-01). שורה היא
+     { d, from, to, where, after }, כש-d הוא היום, או 1- לכל הימים.
+     נשמר ב-answers של ההרגל; הטקסט בשדות הישנים הוא גיבוי בלבד. */
+  /* ==slots-start== */
+  function cleanSlots(slots) {
+    var t = function (v) { return String(v || "").trim(); };
+    return (slots || []).map(function (s) {
+      return { d: s.d, from: t(s.from), to: t(s.to), where: t(s.where), after: t(s.after) };
+    }).filter(function (s) { return s.from || s.to || s.where || s.after; })
+      .sort(function (a, b) { return a.d - b.d; });
+  }
+
+  function slotTime(s) { return s.from && s.to ? s.from + "–" + s.to : s.from || s.to; }
+
+  // מה שמוצג: שורה ליום. ימים זהים לגמרי מתאחדים לשורה אחת.
+  function weekRows(slots) {
+    var rows = [];
+    cleanSlots(slots).forEach(function (s) {
+      var key = [s.from, s.to, s.where, s.after].join("|");
+      rows.push({ key: key, days: [s.d], time: slotTime(s), where: s.where, after: s.after });
+    });
+    if (rows.length > 1 && rows.every(function (r) { return r.key === rows[0].key; })) {
+      rows[0].days = rows.map(function (r) { return r.days[0]; });
+      rows.length = 1;
+    }
+    rows.forEach(function (r) {
+      r.label = r.days[0] === -1 || r.days.length === 7 ? "כל יום"
+        : r.days.map(function (d) { return DAY_NAMES[d]; }).join(", ");
+    });
+    return rows;
+  }
+
+  function slotsText(slots, what) {
+    return weekRows(slots).map(function (r) {
+      return what === "after" ? r.after && r.label + ": " + r.after
+        : (r.time || r.where) && [r.label, r.time, r.where].filter(Boolean).join(" ");
+    }).filter(Boolean).join("\n");
+  }
+  /* ==slots-end== */
+
+  var WEEK_TOOL = "הצהרה יישומית וצימוד הרגלים";
+
+  function weekTable(slots, main) {
+    var box = mk("div", "week"), now = new Date().getDay();
+    weekRows(slots).forEach(function (r) {
+      var row = mk("div", "week-row" + (r.days.indexOf(now) !== -1 ? " now" : ""));
+      var label = main && r.days[0] === -1 ? "" : r.label;
+      if (label) row.appendChild(mk("b", null, label));
+      var body = mk("div");
+      // בשורה עברית טווח שעות מתהפך. הסימונים שומרים ההתחלה משמאל.
+      var top = [r.time && "\u2066" + r.time + "\u2069", r.where].filter(Boolean).join(" · ");
+      if (top) body.appendChild(mk("span", "week-when", top));
+      if (r.after) body.appendChild(mk("span", "week-after", r.after));
+      row.appendChild(body);
+      box.appendChild(row);
+    });
+    return box;
+  }
+
+  // השורות לעריכה. slots משתנה במקום, כך שציור מחדש לא מוחק הקלדה.
+  function slotEditor(host, slots, parts, main) {
+    host.innerHTML = "";
+    slots.forEach(function (s) {
+      var row = mk("div", "slot");
+      var label = s.d === -1 ? (main ? "" : "כל יום") : DAY_NAMES[s.d];
+      if (label) row.appendChild(mk("b", null, label));
+      var add = function (key, type, ph, max) {
+        var f = mk("input", "field slot-" + key);
+        f.type = type; f.value = s[key] || "";
+        if (ph) f.placeholder = ph;
+        if (max) f.maxLength = max;
+        f.setAttribute("aria-label", [label, ph || (key === "from" ? "משעה" : "עד שעה")].join(" ").trim());
+        f.addEventListener("input", function () { s[key] = f.value; });
+        row.appendChild(f);
+      };
+      if (parts.when) { add("from", "time"); add("to", "time"); add("where", "text", "איפה", 80); }
+      if (parts.after) add("after", "text", "אחרי ש...", 200);
+      host.appendChild(row);
+    });
+    if (slots.length > 1) {
+      var same = mk("button", "lnk", "אותו דבר בכל הימים");
+      same.addEventListener("click", function () {
+        slots.slice(1).forEach(function (s) {
+          (parts.when ? ["from", "to", "where"] : []).concat(parts.after ? ["after"] : [])
+            .forEach(function (k) { s[k] = slots[0][k]; });
+        });
+        slotEditor(host, slots, parts, main);
+      });
+      host.appendChild(same);
+    }
+  }
+
+  // שורה לכל יום שנבחר, עם מה שכבר נכתב בו
+  function slotsForDays(days, have) {
+    var ds = days.length ? days : [-1], any = (have || []).filter(function (s) { return s.d === -1; })[0];
+    return ds.map(function (d) {
+      var s = (have || []).filter(function (x) { return x.d === d; })[0];
+      return s || Object.assign({ from: "", to: "", where: "", after: "" }, any, { d: d });
+    });
+  }
+
+  function draftSlots() {
+    var now = slotsForDays(planDraft.days, planDraft.slots);
+    // ימים שבוטלו נשמרים בצד, שלא יימחקו למי שמחליף ומתחרט
+    planDraft.slots = now.concat(planDraft.slots.filter(function (s) { return now.indexOf(s) === -1; }));
+    return now;
+  }
+
+  /* לפני שמירה: השורות של הימים שנבחרו, והטקסט שנגזר מהן */
+  function settleSlots() {
+    var s = cleanSlots(draftSlots());
+    planDraft.slots = s;
+    if (slotsText(s, "when")) planDraft.when_where = slotsText(s, "when");
+    if (s.length > 1 || s[0] && s[0].d !== -1) planDraft.anchor = slotsText(s, "after");
   }
 
   /* המסלול מדף הניהול, להרגל הראשון של לקוח: אותן שאלות, ובסוף
@@ -1205,6 +1322,8 @@
     planDraft = planBlank();
     Object.keys(start).forEach(function (k) { if (start[k]) planDraft[k] = start[k]; });
     planDraft.days = (start.days || []).slice();
+    planDraft.slots = JSON.parse(JSON.stringify(start.slots || []));
+    if (planDraft.slots.length === 1) planDraft.anchor = planDraft.slots[0].after;
     planAt = 0;
     show("plan");
     renderPlanStep();
@@ -1224,7 +1343,10 @@
      על ״להיזכר״ הייתה מוחקת את מה שהוקלד. אותו לקח כמו בתזכורות. */
   function planRead() {
     if (!planDraft) return;
-    planDraft[PLAN_STEPS[planAt].key] = el("plan-field").value;
+    if (el("plan-field").hidden) return;      // השורות לפי יום נשמרות תוך כדי
+    var key = PLAN_STEPS[planAt].key;
+    planDraft[key] = el("plan-field").value;
+    if (key === "anchor") draftSlots()[0].after = planDraft.anchor;
   }
 
   // תיבת הטקסט גדלה עם מה שנכתב, במקום לחתוך תשובה ארוכה
@@ -1298,6 +1420,18 @@
     growField(f);
 
     el("plan-days-box").hidden = !st.days;
+    var host = el("plan-slots");
+    if (host) {
+      var rows = draftSlots();
+      var byDay = !!st.days || (st.key === "anchor" && rows.length > 1);
+      f.hidden = byDay;
+      host.hidden = !byDay;
+      // מה שנכתב לפני שהיו שורות, כדי שאפשר יהיה להעביר אותו
+      var old = byDay && !cleanSlots(rows).length ? String(planDraft[st.key] || "").trim() : "";
+      el("plan-old").textContent = old;
+      el("plan-old").hidden = !old;
+      if (byDay) slotEditor(host, rows, { when: !!st.days, after: !st.days }, !!planAdmin);
+    }
     if (st.days) renderPlanDays();
 
     // ״להיזכר״ נסגר בכל מעבר, כדי שכל שאלה תתחיל נקייה
@@ -1334,6 +1468,11 @@
   function planSkip() {
     planRead();
     planDraft[PLAN_STEPS[planAt].key] = "";
+    var k = PLAN_STEPS[planAt].key;
+    draftSlots().forEach(function (s) {
+      if (k === "when_where") s.from = s.to = s.where = "";
+      if (k === "anchor") s.after = "";
+    });
     if (planAt === PLAN_STEPS.length - 1) { planFinish(); return; }
     planAt += 1;
     renderPlanStep();
@@ -1351,6 +1490,7 @@
      והכתיבה היחידה היא בלחיצה על מתחילים. מי שיוצא באמצע לא משאיר
      שורה חצי-בנויה במסד, כי לא נולדה שום שורה מלכתחילה. */
   function planFinish() {
+    settleSlots();
     if (planAdmin) {
       var back = planAdmin, d = planDraft;
       d.identity = habIdentityClean(d.identity);
@@ -1392,7 +1532,7 @@
         days.map(function (i) { return DAY_NAMES[i]; }).join(", ")
       : "כל יום";
     var goal = ". היעד: " + habTarget(days) + " חזרות.";
-    var txt = String(planDraft.when_where || "").trim();
+    var txt = planDraft.slots.length ? "" : String(planDraft.when_where || "").trim();
     return txt ? txt + " — " + when + goal : when + goal;
   }
 
@@ -1419,10 +1559,16 @@
 
     PLAN_STEPS.forEach(function (st) {
       if (st.key === "identity" || st.key === "name") return;
+      var has = planDraft.slots.length;
       if (st.key === "when_where") {
-        card.appendChild(planDoneRow(st.tool, planWhenLine()));
+        if (has) {
+          card.appendChild(mk("span", "plan-row-tool", WEEK_TOOL));
+          card.appendChild(weekTable(planDraft.slots));
+        }
+        card.appendChild(planDoneRow(has ? "מעקב הרגלים" : st.tool, planWhenLine()));
         return;
       }
+      if (st.key === "anchor" && has) return;
       var val = String(planDraft[st.key] || "").trim();
       if (val) card.appendChild(planDoneRow(st.tool, val));
     });
@@ -1459,6 +1605,10 @@
       p_environment: String(planDraft.environment || "").trim(),
       p_starter:     String(planDraft.starter || "").trim()
     })
+      .then(function (id) {
+        // ההרגל כבר נשמר. אם השורות לא, הטקסט שנגזר מהן עדיין שם.
+        if (id && planDraft.slots.length) return saveTools({ id: id }, { slots: planDraft.slots }).catch(function () {});
+      })
       .then(loadHabits)
       .then(function () {
         planDraft = null;
@@ -2132,6 +2282,57 @@
     return row;
   }
 
+  /* השעות והצימוד ביחד, שורה ליום. תוכנית ישנה מוצגת כמו שנכתבה,
+     עד שממלאים אותה לפי ימים. */
+  function weekLine(h) {
+    var row = mk("div", "plan-line"), head = mk("div", "plan-line-head");
+    var slots = toolData(h).slots || [], has = cleanSlots(slots).length;
+    head.appendChild(mk("span", "plan-line-tool", WEEK_TOOL));
+    row.appendChild(head);
+    var old = [h.when_where, h.anchor].map(function (v) { return String(v || "").trim(); }).filter(Boolean).join("\n\n");
+
+    if (planLineKey !== "week") {
+      var edit = mk("button", "plan-line-edit", has || old ? "לשנות" : "למלא");
+      edit.addEventListener("click", function () { planLineKey = "week"; renderPlanView(); });
+      head.appendChild(edit);
+      row.appendChild(has ? weekTable(slots, h.main)
+        : mk("p", "plan-line-val" + (old ? "" : " plan-line-ask"), old || PLAN_LINES[0].q));
+      return row;
+    }
+
+    if (!has && old) row.appendChild(mk("p", "plan-line-val plan-line-ask", old));
+    var mine = JSON.parse(JSON.stringify(slotsForDays(habDays(h), slots)));
+    var host = mk("div", "slots");
+    slotEditor(host, mine, { when: true, after: true }, h.main);
+    row.appendChild(host);
+
+    var acts = mk("div", "plan-line-acts");
+    var ok = mk("button", "btn soft", "לשמור");
+    ok.addEventListener("click", function () {
+      var s = cleanSlots(mine);
+      // טופס ריק מעל תוכנית ישנה: לא מוחקים את מה שנכתב
+      if (!s.length && !has) { planLineKey = null; renderPlanView(); return; }
+      ok.disabled = true;
+      el("planview-note").textContent = "שומר…";
+      var txt = { when_where: slotsText(s, "when"), anchor: slotsText(s, "after") };
+      saveTools(h, h.main ? Object.assign({ slots: s }, txt) : { slots: s })
+        .then(function () {
+          if (h.main) return;
+          return rpc("app_save_habit", habParams(h, { p_when_where: txt.when_where, p_anchor: txt.anchor })).then(loadHabits);
+        })
+        .then(function () { planLineKey = null; renderPlanView(); }, function () {
+          ok.disabled = false;
+          el("planview-note").textContent = "לא נשמר. תנסה שוב בעוד רגע.";
+        });
+    });
+    acts.appendChild(ok);
+    var no = mk("button", "btn quiet", "ביטול");
+    no.addEventListener("click", function () { planLineKey = null; renderPlanView(); });
+    acts.appendChild(no);
+    row.appendChild(acts);
+    return row;
+  }
+
   function renderPlanView() {
     var h = planViewHabit();
     if (!h) { renderHabitsTab(); show("habits"); return; }
@@ -2151,7 +2352,10 @@
 
     var host = el("planview-rows");
     host.innerHTML = "";
-    PLAN_LINES.forEach(function (st) { host.appendChild(planLine(st, h)); });
+    host.appendChild(weekLine(h));
+    PLAN_LINES.forEach(function (st) {
+      if (st.key !== "when_where" && st.key !== "anchor") host.appendChild(planLine(st, h));
+    });
     renderBonus(h);
 
     el("planview-note").textContent = "";
@@ -4456,6 +4660,13 @@
               n + " מתוך " + (h.target || habTarget(habDays(h))) + " \u00b7 " + habWhen(h)));
             PLAN_STEPS.forEach(function (st) {
               var v = String(h[st.key] || "").trim();
+              var s = h.main ? h.slots : (bonus[toolKey(h)] || {}).slots;
+              if (st.key === "when_where" && cleanSlots(s).length) {
+                row.appendChild(node("span", "plan-row-tool", WEEK_TOOL));
+                row.appendChild(weekTable(s, h.main));
+                return;
+              }
+              if (st.key === "anchor" && cleanSlots(s).length) return;
               if (st.key !== "name" && v) row.appendChild(aSaid(st.tool, v));
             });
             BONUS.forEach(function (b) {

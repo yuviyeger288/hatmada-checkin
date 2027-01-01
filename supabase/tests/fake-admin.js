@@ -56,6 +56,12 @@
         if (fn === "app_get_board") return reply(200, []);
         if (fn === "app_get_answers") return reply(200, Object.keys(db.saved).map(function (k) { return { task_key: k, data: db.saved[k], done: false }; }));
         if (fn === "app_save_answer" && !opts.failNet) { db.saved[body.p_task] = body.p_data; return reply(200, null); }
+        if (fn === "app_save_habit") {
+          var list = opts.habits = opts.habits || [], was = list.filter(function (x) { return x.id === body.p_id; })[0];
+          if (!was) { was = { id: "n" + (list.length + 1), done_count: 0, done_today: false }; list.push(was); }
+          Object.keys(body).forEach(function (k) { if (k !== "p_id" && k !== "p_code") was[k.slice(2)] = body[k]; });
+          return reply(200, was.id);
+        }
         if (fn === "app_get_habits") return reply(200, opts.habits || []);
         if (opts.failNet && /save_answer|move_reminder/.test(fn)) return reply(500, {});
         return reply(200, []);

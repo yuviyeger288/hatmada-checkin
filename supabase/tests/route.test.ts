@@ -37,6 +37,15 @@ const hl = vm.runInNewContext("(function(){" + app.match(/function habLine\(h\) 
 check("מעל ההרגל: הזהות, ולא הצימוד", [hl({ identity: " אני מישהו שקורא ", anchor: "אחרי ש", when_where: "ב-22" }), hl({ anchor: "אחרי ש" })], ["אני מישהו שקורא", ""]);
 const ht = vm.runInNewContext("(function(){" + app.match(/function habTarget\([^)]*\) \{[\s\S]*?\n  \}/)![0] + "; return habTarget;})()");
 check("כל הרגל חדש הוא 56 חזרות", [ht([]), ht([0, 1, 2, 3, 4]), ht([2])], [56, 56, 56]);
+const sm = app.match(/\/\* ==slots-start== \*\/([\s\S]*?)\/\* ==slots-end== \*\//);
+const S = sm ? vm.runInNewContext("(function(){var DAY_NAMES=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];" + sm[1] + "; return {cleanSlots,weekRows,slotsText};})()")
+  : { cleanSlots: () => 0, weekRows: () => 0, slotsText: () => 0 };
+const A = { d: 0, from: "14:00", to: "15:00", where: " בבית ", after: "אחרי ש" }, B = { d: 2, from: "17:00", to: "", where: "", after: "" };
+check("ניקוי ומיון", S.cleanSlots([B, { d: 1, from: "", to: "", where: " ", after: "" }, A]), [{ ...A, where: "בבית" }, B]);
+check("שורה לכל יום", S.weekRows([A, B]).map((r: any) => [r.label, r.time, r.days]), [["ראשון", "14:00–15:00", [0]], ["שלישי", "17:00", [2]]]);
+check("ימים זהים מתאחדים", S.weekRows([A, { ...A, d: 3 }]).map((r: any) => r.label), ["ראשון, רביעי"]);
+check("כל השבוע, או בלי ימים", [S.weekRows([0, 1, 2, 3, 4, 5, 6].map((d) => ({ ...A, d })))[0].label, S.weekRows([{ ...A, d: -1 }])[0].label], ["כל יום", "כל יום"]);
+check("טקסט גיבוי", [S.slotsText([A, B], "when"), S.slotsText([A, B], "after")], ["ראשון 14:00–15:00 בבית\nשלישי 17:00", "ראשון: אחרי ש"]);
 // יובל, 30-12: הכפתורים נעלמו אחרי סימון וזה נראה כאילו נמחקו
 check("כפתורי היום לא תלויים בסימון או בדיווח", [/done_today[^\n]*dayTools\(h\)/.test(app), /reportedToday\(\)[^\n]*dayTools\(null\)/.test(app)], [false, false]);
 console.log(failures ? "\n" + failures + " נכשלו" : "\nהכל עבר");

@@ -142,7 +142,7 @@
           f.habit_name.input.value = trim(d.name);
           f.identity_sentence.input.value = trim(d.identity);
           if (d.times) f.weekly_target.input.value = d.times;
-          plan = { when_where: d.when_where, anchor: d.anchor, environment: d.environment, starter: d.starter, days: d.days };
+          plan = { when_where: d.when_where, anchor: d.anchor, environment: d.environment, starter: d.starter, days: d.days, slots: d.slots };
           [f.habit_name, f.identity_sentence, f.weekly_target].forEach(function (x) { x.err.textContent = ""; });
           paint();
         });

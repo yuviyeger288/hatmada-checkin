@@ -52,12 +52,21 @@ export function cleanPlan(p: any): Record<string, unknown> | null {
   if (!p || typeof p !== "object") return null;
   const out: Record<string, unknown> = {};
   for (const k of PLAN_KEYS) {
-    if (text(p[k]).length > 300) return null;
+    if (text(p[k]).length > 1500) return null;
     out[k] = text(p[k]);
   }
   const days = p.days === undefined ? [] : p.days;
   if (!Array.isArray(days) || !days.every((d) => between(d, 0, 6))) return null;
   out.days = [...new Set(days as number[])].sort();
+  if (p.slots !== undefined) {
+    if (!Array.isArray(p.slots) || p.slots.length > 7) return null;
+    const time = (t: unknown) => text(t) === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(text(t));
+    const fits = (s: any) => s && between(s.d, -1, 6) && time(s.from) && time(s.to) &&
+      text(s.where).length <= 300 && text(s.after).length <= 300;
+    if (!p.slots.every(fits)) return null;
+    out.slots = p.slots.map((s: any) => (
+      { d: s.d, from: text(s.from), to: text(s.to), where: text(s.where), after: text(s.after) }));
+  }
   return out;
 }
 
