@@ -581,6 +581,7 @@
       ? "כבר דיווחת היום. מה שתענה עכשיו יחליף את מה שרשמת."
       : "כבר דיווחת על היום הזה. מה שתענה עכשיו יחליף את מה שרשמת.";
     el("again").hidden = !rep;
+    if (el("rep-del")) { el("rep-del").hidden = !rep; el("rep-del").disabled = false; el("rep-note").textContent = ""; }
 
     if (window.voiceSync) window.voiceSync(day);
     show("q1");
@@ -588,6 +589,25 @@
 
   if (el("main-open")) {
     el("main-open").addEventListener("click", function () { openHabitDetail("main", "home"); });
+  }
+
+  /* דיווח שנרשם בטעות: נמחק, והיום חוזר להיות בלי דיווח. גם עותק
+     שמחכה לרשת נמחק, אחרת הוא היה נשלח אחר כך ומחזיר אותו. */
+  if (el("rep-del")) {
+    el("rep-del").addEventListener("click", function () {
+      if (!window.confirm("למחוק את הדיווח? גם ההקלטות של היום הזה יימחקו.")) return;
+      var day = state.day, btn = el("rep-del");
+      if (window.voiceStop) window.voiceStop();
+      btn.disabled = true;
+      rpc("app_delete_checkin", { p_code: state.code, p_day: day }).then(function () {
+        try { if (JSON.parse(lsGet(KEY_PENDING) || "{}").p_day === day) lsDel(KEY_PENDING); } catch (e) {}
+        state.checkins = state.checkins.filter(function (k) { return k.day !== day; });
+        if (state.from === "days") { renderDays(); show("days"); } else renderHome(false, false);
+      }, function () {
+        btn.disabled = false;
+        el("rep-note").textContent = "לא נמחק. תנסה שוב בעוד רגע.";
+      });
+    });
   }
 
   // מהקו אל השאלות
@@ -1120,6 +1140,12 @@
     }
 
     card.appendChild(act);
+    // לחיצה נוספת תמיד ביטלה סימון, אבל שום דבר לא אמר את זה
+    if (h.done_today) {
+      var undo = mk("button", "day-undo", "ביטול");
+      undo.addEventListener("click", function () { markHab(h, undo); });
+      card.appendChild(undo);
+    }
     // תמיד, גם אחרי סימון: כפתור שנעלם נראה כאילו נמחק
     if (h.kind !== "stop") card.appendChild(dayTools(h));
     return card;
@@ -1264,13 +1290,17 @@
       var label = s.d === -1 ? (main ? "" : "כל יום") : DAY_NAMES[s.d];
       if (label) row.appendChild(mk("b", null, label));
       var add = function (key, type, ph, max) {
-        var f = mk("input", "field slot-" + key);
+        var f = mk("input", "field slot-" + key), cell = f;
         f.type = type; f.value = s[key] || "";
         if (ph) f.placeholder = ph;
         if (max) f.maxLength = max;
         f.setAttribute("aria-label", [label, ph || (key === "from" ? "משעה" : "עד שעה")].join(" ").trim());
         f.addEventListener("input", function () { s[key] = f.value; });
-        row.appendChild(f);
+        if (type === "time") {
+          cell = mk("label", "slot-time", key === "from" ? "משעה" : "עד שעה");
+          cell.appendChild(f);
+        }
+        row.appendChild(cell);
       };
       if (parts.when) { add("from", "time"); add("to", "time"); add("where", "text", "איפה", 80); }
       if (parts.after) add("after", "text", "אחרי ש...", 200);

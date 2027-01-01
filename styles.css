@@ -1137,7 +1137,7 @@ body.has-tabs #app{
 .slot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--card);border:1px solid var(--card-border);border-radius:var(--r-md);padding:12px}
 .slot b{flex:0 0 50px;font-size:15px}
 .slot .field{min-width:0;font-size:16px;padding:9px 10px;background:var(--background)}
-.slot-from,.slot-to{flex:1 1 84px}
+.slot-time{flex:1 1 84px;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--text-muted)}
 .slot-where,.slot-after{flex:1 1 100%}
 .day-undo{
   font:inherit;font-size:14px;color:var(--text-muted);background:none;border:0;cursor:pointer;

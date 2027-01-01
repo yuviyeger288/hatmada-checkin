@@ -62,6 +62,7 @@
           Object.keys(body).forEach(function (k) { if (k !== "p_id" && k !== "p_code") was[k.slice(2)] = body[k]; });
           return reply(200, was.id);
         }
+        if (fn === "app_delete_checkin") { if (opts.failNet) return reply(500, {}); db.checkins.aaa = db.checkins.aaa.filter(function (k) { return k.day !== body.p_day; }); return reply(204); }
         if (fn === "app_get_habits") return reply(200, opts.habits || []);
         if (opts.failNet && /save_answer|move_reminder/.test(fn)) return reply(500, {});
         return reply(200, []);
