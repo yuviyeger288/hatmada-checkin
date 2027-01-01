@@ -16,7 +16,7 @@ process.env.SUPABASE_ANON_KEY = "sb_publishable_test";
 
 interface Call { m: string; p: string; body: any; auth: string }
 let calls: Call[] = [];
-let coach: any[] = [], userOk = 200, cleanOk = true, createStatus = 200, createBody: any = {}, insertOk = true, deleteOk = true, linked: any[] = [];
+let coach: any[] = [], userOk = 200, cleanOk = true, createStatus = 200, createBody: any = {}, insertOk = true, deleteOk = true, linked: any[] = [], planOk = true, planNow: any[] = [];
 
 globalThis.fetch = (async (url: any, init: any = {}) => {
   const p = String(url).replace("https://project.supabase.co", "");
@@ -27,6 +27,7 @@ globalThis.fetch = (async (url: any, init: any = {}) => {
   if (p.startsWith("/rest/v1/coaches")) return r(200, coach);
   if (p === "/auth/v1/admin/users") return r(createStatus, createBody);
   if (p.startsWith("/auth/v1/admin/users/")) return m === "DELETE" ? r(deleteOk ? 200 : 500, {}) : r(200, {});
+  if (p.startsWith("/rest/v1/answers")) return m === "GET" ? r(200, planNow) : r(planOk ? 201 : 500, [{}]);
   if (p.startsWith("/rest/v1/clients")) return m === "DELETE" ? r(cleanOk ? 200 : 500, []) : m === "POST" ? (insertOk ? r(201, [{ id: "client-9" }]) : r(409, { message: "x" })) : r(200, linked);
   return r(404, {});
 }) as any;
@@ -41,7 +42,7 @@ const { handler, newCode } = await import("../functions/admin-client/index.ts");
 
 function reset(): void {
   calls = []; coach = [{ id: "coach-1", is_admin: true }]; userOk = 200; cleanOk = true; insertOk = true; deleteOk = true;
-  createStatus = 200; createBody = { id: "user-9" }; linked = [{ user_id: "user-7" }];
+  createStatus = 200; createBody = { id: "user-9" }; linked = [{ user_id: "user-7" }]; planOk = true; planNow = [];
 }
 const SITE = "https://yuviyeger288.github.io";
 let bodies = "";
@@ -103,6 +104,22 @@ reset(); insertOk = false; deleteOk = false; r = await ask(create());
 check("גם המחיקה נכשלה: ניסיון שני ואמת", [r.s, r.b.status, writes().filter((x) => x.startsWith("DELETE /auth")).length], [500, "name-stuck", 2]);
 reset(); insertOk = false; cleanOk = false; r = await ask(create());
 check("לא ידוע אם השורה קיימת: המשתמש נשאר", [r.s, r.b.status, writes().some((x) => x.startsWith("DELETE /auth"))], [500, "unknown", false]);
+
+console.log("התוכנית של ההרגל הראשון");
+const PLAN = { when_where: " ב-22:00 ", anchor: "אחרי שאצחצח", environment: "", starter: "עמוד אחד", days: [4, 0, 0, 2] };
+const CLEAN = { when_where: "ב-22:00", anchor: "אחרי שאצחצח", environment: "", starter: "עמוד אחד", days: [0, 2, 4] };
+reset(); r = await ask(create({}, { plan: { ...PLAN, evil: 1 } }));
+check("נשמרת עם הלקוח", [r.s, calls.at(-1)!.m + " " + calls.at(-1)!.p.split("?")[0], calls.at(-1)!.body],
+  [200, "POST /rest/v1/answers", { client_id: "client-9", task_key: "habit:main", data: CLEAN }]);
+reset(); planOk = false; r = await ask(create({}, { plan: PLAN }));
+check("נכשלה: הכול נמחק", [r.s, r.b.status, writes().slice(-2)], [500, "failed", ["DELETE /rest/v1/clients?user_id=eq.user-9", "DELETE /auth/v1/admin/users/user-9"]]);
+const CID = "22222222-2222-2222-2222-222222222222";
+reset(); planNow = [{ data: { friction: "תיק", starter: "ישן" } }]; r = await ask({ action: "save_plan", client_id: CID, plan: PLAN });
+check("לקוח קיים: הבונוסים נשמרים", [r.s, calls.at(-1)!.body.data], [200, { friction: "תיק", starter: "", ...CLEAN }]);
+for (const plan of [{ ...PLAN, anchor: "x".repeat(301) }, { ...PLAN, days: [7] }, "x"]) {
+  reset(); r = await ask({ action: "save_plan", client_id: CID, plan }); check("תוכנית פסולה", [r.s, r.b.field, writes()], [400, "plan", []]);
+}
+reset(); coach = []; r = await ask({ action: "save_plan", client_id: CID, plan: PLAN }); check("לא מנהל", [r.s, writes()], [403, []]);
 
 console.log("שדות פסולים");
 for (const [f, b] of [

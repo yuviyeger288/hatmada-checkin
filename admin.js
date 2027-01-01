@@ -3,7 +3,7 @@
  * הקובץ לא קורא לשרת בעצמו. app.js מעביר לו deps:
  *   node(tag, class, text) · today() · isAdmin · get(path) ·
  *   send(method, path, body) · call(body) לפונקציה admin-client ·
- *   onSaved() · onLate() כשלקוח נוצר אחרי שכבר יצאו מהטופס
+ *   route(התחלה, בסיום) פותח את שש השאלות · onSaved() · onLate() כשלקוח נוצר אחרי שכבר יצאו מהטופס
  *
  * מה שמוסתר כאן ממי שאינו מנהל נאכף במסד (clients_guard) ובפונקציה.
  * הסיסמה חיה בשדה ובמסך הסיום בלבד. לא נשמרת בשום מקום במכשיר. */
@@ -106,7 +106,7 @@
   function fail(f, text) { f.err.textContent = text; f.input.focus(); }
 
   /* שבעת השדות של לקוח, משותפים לעריכה וללקוח חדש */
-  function clientFields(host, values, deps) {
+  function clientFields(host, values, deps, loadPlan) {
     var num = function (max) { return { type: "number", inputmode: "numeric", min: "1", max: String(max) }; };
     var f = {
       first_name:        field(deps, "שם פרטי", { type: "text", maxlength: "40", autocomplete: "off" }, values.first_name),
@@ -129,6 +129,27 @@
     host.appendChild(f.first_name.wrap);
     f.habit_name.wrap.appendChild(deps.node("span", "a-hint",
       "הרגל שבונים. הרגל שמורידים מוסיפים כהרגל נוסף."));
+    /* שש השאלות להרגל הראשון. התשובות חוזרות לשדות, והשאר נשמר
+       ב-plan ונשלח רק עם השמירה של הטופס. */
+    var plan = null;
+    var routeNote = deps.node("span", "a-hint");
+    var routeBtn = button(deps, "btn soft", "לעבור על שש השאלות", function () {
+      routeBtn.disabled = true;
+      (plan ? Promise.resolve(plan) : loadPlan()).then(function (now) {
+        routeBtn.disabled = false;
+        routeNote.textContent = "";
+        deps.route(Object.assign({}, now, { name: f.habit_name.input.value, identity: f.identity_sentence.input.value }), function (d) {
+          f.habit_name.input.value = trim(d.name);
+          f.identity_sentence.input.value = trim(d.identity);
+          if (d.times) f.weekly_target.input.value = d.times;
+          plan = { when_where: d.when_where, anchor: d.anchor, environment: d.environment, starter: d.starter, days: d.days };
+          [f.habit_name, f.identity_sentence, f.weekly_target].forEach(function (x) { x.err.textContent = ""; });
+          paint();
+        });
+      }, function () { routeBtn.disabled = false; routeNote.textContent = "לא הצלחתי לטעון."; });
+    });
+    host.appendChild(routeBtn);
+    host.appendChild(routeNote);
     host.appendChild(f.habit_name.wrap);
     var two = deps.node("div", "a-two");
     two.appendChild(f.weekly_target.wrap);
@@ -141,6 +162,7 @@
     f.destination.wrap.appendChild(deps.node("span", "a-hint", "כשזה ריק, הלקוח רואה שם את משפט הזהות."));
 
     return {
+      plan: function () { return plan; },
       read: function () {
         var out = {};
         Object.keys(f).forEach(function (k) { out[k] = f[k].input.value; });
@@ -174,7 +196,10 @@
   function editForm(box, client, deps) {
     var form = deps.node("div", "a-form");
     form.appendChild(deps.node("h2", null, "ההרגל והמסלול"));
-    var fields = clientFields(form, client, deps);
+    var fields = clientFields(form, client, deps, function () {
+      return deps.get("answers?select=data&task_key=eq.habit:main&client_id=eq." + encodeURIComponent(client.id))
+        .then(function (rows) { return (rows[0] && rows[0].data) || {}; });
+    });
     var note = deps.node("p", "a-hint");
     var save = button(deps, "btn", "לשמור", function () {
       var got = checkClient(fields.read());
@@ -187,6 +212,11 @@
           // רשימה ריקה היא סירוב: ההרשאות סיננו את השורה, בלי שגיאה
           if (!rows || !rows.length) throw new Error("denied");
           Object.assign(client, got.row);
+          var plan = fields.plan();
+          return plan && deps.call({ action: "save_plan", client_id: client.id, plan: plan })
+            .then(function (r) { if (r.status !== "ok") throw new Error("plan"); });
+        })
+        .then(function () {
           note.textContent = "נשמר.";
           deps.onSaved();
         })
@@ -316,7 +346,8 @@
 
   function create(box, deps) {
     var form = deps.node("div", "a-form");
-    var fields = clientFields(form, { weekly_target: 5, program_weeks: 8, start_date: deps.today() }, deps);
+    var fields = clientFields(form, { weekly_target: 5, program_weeks: 8, start_date: deps.today() }, deps,
+      function () { return Promise.resolve({}); });
     var ltr = { type: "text", dir: "ltr", autocomplete: "off", autocapitalize: "off", spellcheck: "false" };
     var user = field(deps, "שם משתמש, באנגלית", Object.assign({ maxlength: "20" }, ltr), "");
     var pw   = field(deps, "סיסמה", ltr, suggestPassword());
@@ -335,7 +366,9 @@
 
       go.disabled = true;
       note.textContent = "יוצר\u2026";
-      deps.call({ action: "create_client", client: got.row, username: name, password: pass })
+      var body = { action: "create_client", client: got.row, username: name, password: pass };
+      if (fields.plan()) body.plan = fields.plan();
+      deps.call(body)
         .then(function (r) {
           if (r.status === "ok") {
             // יצאו מהטופס לפני שהגיעה תשובה: לא מציגים סיסמה במסך אחר.

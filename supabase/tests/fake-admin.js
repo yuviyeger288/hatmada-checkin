@@ -21,7 +21,7 @@
     };
     var base = { coach_id: "co1", program_weeks: 8, start_date: day(30), destination: null,
                  identity_sentence: "אני מישהו שמתמיד" };
-    var db = fakeAdmin.db = { saved: {},
+    var db = fakeAdmin.db = { saved: {}, plans: {},
       clients: [
         Object.assign({}, base, { id: "aaa", first_name: "אלון", habit_name: "", login_name: "alon",
           user_id: "u1", weekly_target: 5, open_tasks: ["loop", "board"] }),
@@ -66,8 +66,10 @@
         if (!opts.isAdmin) return reply(403, { status: "not-allowed" });
         if (body.action === "set_password") return reply(200, { status: "ok" });
         if (opts.taken.indexOf(body.username) > -1) return reply(409, { status: "username-taken" });
+        if (body.action === "save_plan") { db.plans[body.client_id] = Object.assign({}, db.plans[body.client_id], body.plan); return reply(200, { status: "ok" }); }
         db.clients.push(Object.assign({}, base, body.client, { id: "new" + db.clients.length,
           login_name: body.username, user_id: "u9", open_tasks: [] }));
+        db.plans[db.clients[db.clients.length - 1].id] = body.plan;
         return reply(200, { status: "ok", client_id: db.clients[db.clients.length - 1].id });
       }
       if (p.indexOf("/client_summary") > -1) return reply(200, db.clients.map(function (c) {
@@ -85,6 +87,7 @@
         return reply(200, rows);
       }
       if (p.indexOf("/checkins") > -1) return reply(200, db.checkins[cid] || []);
+      if (p.indexOf("/answers") > -1 && /habit:/.test(u.search)) return reply(200, db.plans[cid] ? [{ task_key: "habit:main", data: db.plans[cid] }] : []);
       if (p.indexOf("/answers") > -1) return reply(200, [{ task_key: "bundle", data: { weave: "פודקאסט" }, done: true }]);
       if (p.indexOf("/habit_days") > -1) return reply(200, [{ habit_id: "h1" }, { habit_id: "h1" }]);
       if (p.indexOf("/habits") > -1) return reply(200, cid !== "aaa" ? [] : [{ id: "h1", name: "לקרוא עשר דקות", kind: "add",

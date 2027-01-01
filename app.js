@@ -458,6 +458,7 @@
     el("count-filled").textContent = String(filled);
     el("count-total").textContent = String(total);
     el("destination").textContent = c.destination || c.identity_sentence || "";
+    if (el("main-open")) el("main-open").textContent = myWords().name || "אימון";
     el("pending").hidden = !pending;
 
     var reported = reportedToday();
@@ -583,6 +584,10 @@
 
     if (window.voiceSync) window.voiceSync(day);
     show("q1");
+  }
+
+  if (el("main-open")) {
+    el("main-open").addEventListener("click", function () { openHabitDetail("main", "home"); });
   }
 
   // מהקו אל השאלות
@@ -1191,7 +1196,22 @@
     };
   }
 
+  /* המסלול מדף הניהול, להרגל הראשון של לקוח: אותן שאלות, ובסוף
+     התשובות חוזרות לטופס. כאן לא נשמר כלום. */
+  var planAdmin = null;
+  function routeFor(start, done) {
+    var screen = el("adminnew").hidden ? "adminone" : "adminnew";
+    planAdmin = { leave: function () { planDraft = null; planAdmin = null; show(screen); }, done: done };
+    planDraft = planBlank();
+    Object.keys(start).forEach(function (k) { if (start[k]) planDraft[k] = start[k]; });
+    planDraft.days = (start.days || []).slice();
+    planAt = 0;
+    show("plan");
+    renderPlanStep();
+  }
+
   function openPlan() {
+    planAdmin = null;
     var live = habits.filter(function (h) { return h.active !== false; });
     if (live.length >= HAB_MAX) { renderHabitsTab(); show("habits"); return; }
     planDraft = planBlank();
@@ -1240,11 +1260,13 @@
     });
 
     var days = planDaysNow();
-    el("plan-days-note").textContent = days.length
+    // בהרגל הראשון היעד ומספר הפעמים נקבעים בטופס של המנהל
+    var goal = planAdmin ? "" : " היעד: " + habTarget(days) + " חזרות.";
+    el("plan-days-note").textContent = planAdmin && !days.length ? "" : days.length
       ? "ייספר ב" + (days.length === 1 ? "יום " : "ימים ") +
         days.map(function (i) { return DAY_NAMES[i]; }).join(", ") +
-        ". היעד: " + habTarget(days) + " חזרות."
-      : "אם לא תבחר יום, זה הרגל של כל יום. היעד: " + habTarget([]) + " חזרות.";
+        "." + goal
+      : "אם לא תבחר יום, זה הרגל של כל יום." + goal;
   }
 
   function renderPlanNote() {
@@ -1293,7 +1315,7 @@
     link.hidden = !url;
     if (url) link.href = url;
 
-    el("plan-next").textContent = last ? "לראות את התוכנית" : "המשך";
+    el("plan-next").textContent = last && !planAdmin ? "לראות את התוכנית" : "המשך";
     el("plan-skip").hidden = !!st.required || last;
     el("plan-back").textContent = planAt === 0 ? "← ביטול" : "← השאלה הקודמת";
 
@@ -1318,6 +1340,7 @@
   }
 
   function planBack() {
+    if (planAt === 0 && planAdmin) { planAdmin.leave(); return; }
     if (planAt === 0) { planDraft = null; renderHabitsTab(); show("habits"); return; }
     planRead();
     planAt -= 1;
@@ -1328,6 +1351,16 @@
      והכתיבה היחידה היא בלחיצה על מתחילים. מי שיוצא באמצע לא משאיר
      שורה חצי-בנויה במסד, כי לא נולדה שום שורה מלכתחילה. */
   function planFinish() {
+    if (planAdmin) {
+      var back = planAdmin, d = planDraft;
+      d.identity = habIdentityClean(d.identity);
+      // לפני הקיצור: כל שבעת הימים נשמרים כרשימה ריקה, אבל הם 7 פעמים
+      d.times = d.days.length;
+      d.days = planDaysNow();
+      back.leave();
+      back.done(d);
+      return;
+    }
     show("plandone");
     renderPlanDone();
   }
@@ -1533,7 +1566,7 @@
     var more = toolData(h).versions;
     if (h) return versionsOf(h.starter, more);
     var two = (answers.twomin && answers.twomin.data) || {};
-    return versionsOf(two.startHabit, lines(two.versions).concat(lines(more)));
+    return versionsOf(toolData(null).starter, lines([two.startHabit]).concat(lines(two.versions), lines(more)));
   }
 
   var dayTool = null;      // { key, kind } של התיבה הפתוחה
@@ -2004,7 +2037,22 @@
 
   var planLineKey = null;
 
+  /* ההרגל הראשון בצורה של הרגל רגיל, כדי שדף התוכנית יהיה אותו דף.
+     השם והזהות יושבים על הלקוח ונערכים בניהול; השאר ב-habit:main. */
+  function mainHabit() {
+    var c = state.client, d = toolData(null);
+    var per = c.weekly_target || 5;
+    return {
+      id: "main", main: true, kind: "add",
+      name: myWords().name || "אימון", identity: c.identity_sentence || "",
+      days: d.days || [], target: per * (c.program_weeks || 8), when: per + " פעמים בשבוע",
+      done_count: state.checkins.filter(function (k) { return k.attended === "yes"; }).length,
+      when_where: d.when_where, anchor: d.anchor, environment: d.environment, starter: d.starter
+    };
+  }
+
   function planViewHabit() {
+    if (planView === "main") return state.client ? mainHabit() : null;
     var found = null;
     habits.forEach(function (h) { if (h.id === planView) found = h; });
     return found;
@@ -2098,7 +2146,8 @@
     el("planview-fill").style.width =
       (target ? Math.min(100, Math.round(done / target * 100)) : 0) + "%";
     el("planview-count").textContent =
-      done + " מתוך " + target + " · " + habWhen(h);
+      done + " מתוך " + target + " · " + (h.when || habWhen(h));
+    el("planview-edit").hidden = el("planview-del").hidden = !!h.main;
 
     var host = el("planview-rows");
     host.innerHTML = "";
@@ -2117,11 +2166,9 @@
     el("planview-note").textContent = "שומר…";
 
     var over = {};
-    over["p_" + key] = String(value || "").trim();
-    var p = habParams(h, over);
+    over[(h.main ? "" : "p_") + key] = String(value || "").trim();
 
-    rpc("app_save_habit", p)
-      .then(loadHabits)
+    (h.main ? saveTools(null, over) : rpc("app_save_habit", habParams(h, over)).then(loadHabits))
       .then(function () { planLineKey = null; renderPlanView(); })
       .catch(function () {
         el("planview-note").textContent = "לא נשמר. תנסה שוב בעוד רגע.";
@@ -4370,8 +4417,8 @@
   }
 
   /* ההרגלים הנוספים של הלקוח, לקריאה. הם שלו, והוא עורך אותם. */
-  function aHabits(box, clientId) {
-    var id = encodeURIComponent(clientId), bonus = {};
+  function aHabits(box, c) {
+    var id = encodeURIComponent(c.id), bonus = {};
     return Promise.all([
       apiGet("habits?select=*&client_id=eq." + id + "&order=created_at.asc"),
       apiGet("answers?select=task_key,data&client_id=eq." + id + "&task_key=like.habit:*").catch(function () { return []; })
@@ -4379,9 +4426,15 @@
       .then(function (got) {
         var list = got[0];
         got[1].forEach(function (r) { bonus[r.task_key] = r.data || {}; });
-        if (!list.length) return [list, []];
+        var main = bonus["habit:main"] || {};
+        if (PLAN_STEPS.concat(BONUS).some(function (st) { return lines(main[st.key]).length; })) {
+          list = [Object.assign({}, main, { id: "main", main: true, name: habitWords(c.habit_name).name || "אימון",
+                                            identity: c.identity_sentence })].concat(list);
+        }
+        var extra = list.filter(function (h) { return !h.main; });
+        if (!extra.length) return [list, []];
         return apiGet("habit_days?select=habit_id&habit_id=in.(" +
-                      list.map(function (h) { return h.id; }).join(",") + ")")
+                      extra.map(function (h) { return h.id; }).join(",") + ")")
           .then(function (days) { return [list, days]; });
       })
       .then(function (res) {
@@ -4399,7 +4452,7 @@
             top.appendChild(node("span", "a-tag " + (h.active === false ? "yes" : "none"),
               h.active === false ? "סיים" : h.kind === "stop" ? "מוריד אותו" : "בונה אותו"));
             row.appendChild(top);
-            row.appendChild(node("p", "a-said",
+            if (!h.main) row.appendChild(node("p", "a-said",
               n + " מתוך " + (h.target || habTarget(habDays(h))) + " \u00b7 " + habWhen(h)));
             PLAN_STEPS.forEach(function (st) {
               var v = String(h[st.key] || "").trim();
@@ -4466,7 +4519,7 @@
         };
       });
     },
-    habits: function (box, c) { return aHabits(box, c.id); },
+    habits: function (box, c) { return aHabits(box, c); },
     rems: function (box, c) {
       return Promise.resolve(function () { aRemBlock(box, c.id); });
     },
@@ -4491,7 +4544,7 @@
     return {
       node: node, today: today, isAdmin: session.isAdmin, get: apiGet, send: apiSend,
       call: function (body) { return apiFn("admin-client", body); },
-      onSaved: onSaved,
+      onSaved: onSaved, route: routeFor,
       onLate: function () { if (!el("admin").hidden) renderAdmin(); }
     };
   }

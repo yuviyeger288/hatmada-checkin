@@ -6,6 +6,8 @@
  *   create_client  → משתמש מאושר, ואז שורת לקוח שמחוברת אליו. אם השורה
  *                    נכשלת המשתמש נמחק, כדי שלא יישאר חצי לקוח.
  *   set_password   → סיסמה חדשה למשתמש שכבר מחובר ללקוח.
+ *   save_plan      → שש השאלות של ההרגל הראשון, ללקוח קיים. הן נשמרות
+ *                    ב-answers, שהמלווה רשאי רק לקרוא, ולכן זה עובר כאן.
  *
  * הסיסמה לא חוזרת בתשובה ולא נכתבת ליומן. **אין בקובץ הזה הדפסות,
  * ולא מוסיפים** — יומן הפונקציות נשמר בדשבורד.
@@ -42,6 +44,23 @@ const between = (v: unknown, lo: number, hi: number): boolean =>
 
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
+const UUID = /^[0-9a-f-]{36}$/i;
+const PLAN_KEYS = ["when_where", "anchor", "environment", "starter"];
+
+/* רק השדות המוכרים, או null אם משהו לא תקין */
+export function cleanPlan(p: any): Record<string, unknown> | null {
+  if (!p || typeof p !== "object") return null;
+  const out: Record<string, unknown> = {};
+  for (const k of PLAN_KEYS) {
+    if (text(p[k]).length > 300) return null;
+    out[k] = text(p[k]);
+  }
+  const days = p.days === undefined ? [] : p.days;
+  if (!Array.isArray(days) || !days.every((d) => between(d, 0, 6))) return null;
+  out.days = [...new Set(days as number[])].sort();
+  return out;
+}
+
 /* שם השדה הראשון שאינו תקין, או null */
 export function checkInput(b: Record<string, any>): string | null {
   if (b.action === "create_client") {
@@ -52,8 +71,12 @@ export function checkInput(b: Record<string, any>): string | null {
     if (!between(c.program_weeks, 1, 52)) return "program_weeks";
     if (!realDate(c.start_date)) return "start_date";
     if (typeof b.username !== "string" || !/^[a-z0-9._-]{3,20}$/.test(b.username)) return "username";
+    if (b.plan !== undefined && !cleanPlan(b.plan)) return "plan";
+  } else if (b.action === "save_plan") {
+    if (!UUID.test(String(b.client_id || ""))) return "client_id";
+    return cleanPlan(b.plan) ? null : "plan";
   } else if (b.action === "set_password") {
-    if (!/^[0-9a-f-]{36}$/i.test(String(b.client_id || ""))) return "client_id";
+    if (!UUID.test(String(b.client_id || ""))) return "client_id";
   } else {
     return "action";
   }
@@ -70,14 +93,14 @@ export function newCode(): string {
 
 /* ---------- קריאות ל-Supabase ---------- */
 
-function server(method: string, path: string, body?: unknown): Promise<Response> {
+function server(method: string, path: string, body?: unknown, prefer = "return=representation"): Promise<Response> {
   return fetch(BASE + path, {
     method,
     headers: {
       "Content-Type": "application/json",
       "apikey": SECRET_KEY,
       "Authorization": "Bearer " + SECRET_KEY,
-      "Prefer": "return=representation",
+      "Prefer": prefer,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -143,12 +166,27 @@ async function createClient(b: Record<string, any>, coachId: string): Promise<An
       login_name: b.username,
     });
     if (res.ok) row = (await res.json())[0];
+    if (row && b.plan && !(await storePlan(row.id, cleanPlan(b.plan)!))) row = null;
   } catch { /* מטופל למטה, יחד עם תשובת שגיאה */ }
 
   if (!row) {
     return await undo(user.id);
   }
   return [200, { status: "ok", client_id: row.id }];
+}
+
+function storePlan(clientId: string, data: unknown): Promise<boolean> {
+  return server("POST", "/rest/v1/answers?on_conflict=client_id,task_key",
+    { client_id: clientId, task_key: "habit:main", data }, "resolution=merge-duplicates")
+    .then((r) => r.ok);
+}
+
+async function savePlan(b: Record<string, any>): Promise<Answer> {
+  const res = await server("GET", "/rest/v1/answers?select=data&task_key=eq.habit:main&client_id=eq." + b.client_id);
+  if (!res.ok) return FAILED;
+  // באותה שורה יושבים גם הבונוסים של הלקוח, ואסור לדרוס אותם
+  const now = (await res.json())[0];
+  return (await storePlan(b.client_id, { ...(now && now.data), ...cleanPlan(b.plan) })) ? [200, { status: "ok" }] : FAILED;
 }
 
 /* מבטל יצירה שנכשלה. השורה נמחקת ראשונה: ייתכן שהיא נכתבה ורק התשובה
@@ -195,7 +233,10 @@ export async function handler(req: Request): Promise<Response> {
     const field = checkInput(body);
     if (field) return say(bad(field));
 
-    return say(body.action === "create_client" ? await createClient(body, coachId) : await setPassword(body));
+    return say(
+      body.action === "create_client" ? await createClient(body, coachId)
+      : body.action === "save_plan" ? await savePlan(body)
+      : await setPassword(body));
   } catch {
     return say(FAILED);
   }
